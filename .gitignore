@@ -1,0 +1,5 @@
+node_modules/
+/server/webui/dist/*
+!/server/webui/dist/.gitkeep
+.DS_Store
+.env

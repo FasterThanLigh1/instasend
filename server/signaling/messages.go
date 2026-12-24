@@ -1,0 +1,99 @@
+package signaling
+
+import (
+	"encoding/json"
+	"errors"
+)
+
+// Message types match web/src/signaling.ts.
+const (
+	typeCreateRoom  = "createRoom"
+	typeJoinRoom    = "joinRoom"
+	typeAcceptGuest = "acceptGuest"
+	typeRejectGuest = "rejectGuest"
+	typeSignal      = "signal"
+
+	typeRoomCreated   = "roomCreated"
+	typeJoinRequested = "joinRequested"
+	typeJoinAccepted  = "joinAccepted"
+	typeJoinRejected  = "joinRejected"
+	typePeerLeft      = "peerLeft"
+	typeError         = "error"
+)
+
+// Reasons for joinRejected.
+const (
+	reasonWrongCredentials = "wrongCredentials"
+	reasonRoomFull         = "roomFull"
+	reasonDeclined         = "declined"
+)
+
+// Codes for error.
+const (
+	codeInvalidMessage = "invalidMessage"
+	codeNotAllowed     = "notAllowed"
+	codeServerError    = "serverError"
+)
+
+type clientMessage struct {
+	Type        string              `json:"type"`
+	RoomID      string              `json:"roomId"`
+	Password    string              `json:"password"`
+	Description *sessionDescription `json:"description"`
+	Candidate   *iceCandidate       `json:"candidate"`
+}
+
+type sessionDescription struct {
+	Type string `json:"type"`
+	SDP  string `json:"sdp"`
+}
+
+type iceCandidate struct {
+	Candidate        string  `json:"candidate"`
+	SDPMid           *string `json:"sdpMid"`
+	SDPMLineIndex    *uint16 `json:"sdpMLineIndex"`
+	UsernameFragment *string `json:"usernameFragment"`
+}
+
+type serverMessage struct {
+	Type        string              `json:"type"`
+	RoomID      string              `json:"roomId,omitempty"`
+	Password    string              `json:"password,omitempty"`
+	Reason      string              `json:"reason,omitempty"`
+	Code        string              `json:"code,omitempty"`
+	Message     string              `json:"message,omitempty"`
+	Description *sessionDescription `json:"description,omitempty"`
+	Candidate   *iceCandidate       `json:"candidate,omitempty"`
+}
+
+var errInvalidMessage = errors.New("invalid message")
+
+func parseClientMessage(data []byte) (clientMessage, error) {
+	var message clientMessage
+	if err := json.Unmarshal(data, &message); err != nil {
+		return clientMessage{}, errInvalidMessage
+	}
+	if !message.isValid() {
+		return clientMessage{}, errInvalidMessage
+	}
+	return message, nil
+}
+
+func (message clientMessage) isValid() bool {
+	switch message.Type {
+	case typeCreateRoom, typeAcceptGuest, typeRejectGuest:
+		return true
+	case typeJoinRoom:
+		return message.RoomID != "" && message.Password != ""
+	case typeSignal:
+		hasDescription := message.Description != nil
+		hasCandidate := message.Candidate != nil
+		return hasDescription != hasCandidate && (!hasDescription || message.Description.isValid())
+	default:
+		return false
+	}
+}
+
+func (description sessionDescription) isValid() bool {
+	return (description.Type == "offer" || description.Type == "answer") && description.SDP != ""
+}
