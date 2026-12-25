@@ -7,6 +7,9 @@
   --on-accent: light-dark(#ffffff, #10131a);
   --error: light-dark(#b3261e, #f2a29c);
   --success: light-dark(#1b6e3c, #7fd1a0);
+  /* The same in both themes: many scanners cannot read an inverted QR code. */
+  --qr-dark: #000000;
+  --qr-light: #ffffff;
 }
 
 * {
@@ -58,6 +61,15 @@ section {
   letter-spacing: 0.1em;
   user-select: all;
   -webkit-user-select: all;
+}
+
+.qr-code {
+  display: block;
+  width: 12rem;
+  margin-top: 0.75rem;
+  background: var(--qr-light);
+  fill: var(--qr-dark);
+  shape-rendering: crispEdges;
 }
 
 label {

@@ -3,6 +3,8 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import PairingForm from "./PairingForm.vue";
 import ReceivedFileList from "./ReceivedFileList.vue";
 import TransferPanel from "./TransferPanel.vue";
+import { readCodeHash, type RoomCode } from "./codeLink";
+import { savedRoom } from "./savedRoom";
 import { ScreenWakeLock } from "./screenWakeLock";
 import { Session, type EndReason } from "./session";
 import { CODE_NOTICES, END_TEXTS } from "./texts";
@@ -15,6 +17,8 @@ type Phase = "starting" | "ready" | "joinRequested" | "waitingForHost" | "connec
 const phase = ref<Phase>("starting");
 const roomId = ref("");
 const password = ref("");
+const typedRoomId = ref("");
+const typedPassword = ref("");
 const codeNotice = ref("");
 const reconnecting = ref(false);
 const joinError = ref("");
@@ -28,6 +32,8 @@ const files = ref<ReceivedFile[]>([]);
 const receivedFiles = new ReceivedFiles((changed) => (files.value = changed));
 const screenWakeLock = new ScreenWakeLock((available) => (canKeepScreenOn.value = available));
 let session: Session;
+/** Waits here until this device has its own room, which joining needs. */
+let scannedCode: RoomCode | null = null;
 
 watch(phase, (current) => {
   if (current === "connected") screenWakeLock.start();
@@ -46,7 +52,8 @@ function startSession() {
       reconnecting.value = false;
       roomId.value = newRoomId;
       password.value = newPassword;
-      phase.value = "ready";
+      if (scannedCode) joinScannedRoom(scannedCode);
+      else phase.value = "ready";
     },
     onPasswordChanged(newPassword) {
       password.value = newPassword;
@@ -106,6 +113,33 @@ function join(otherRoomId: string, otherPassword: string) {
   session.join(otherRoomId, otherPassword);
 }
 
+function joinScannedRoom(code: RoomCode) {
+  scannedCode = null;
+  join(code.roomId, code.password);
+}
+
+/** Takes the code out of the address too, so a reload does not use it again. */
+function takeCodeFromAddress(): RoomCode | null {
+  const code = readCodeHash(window.location.hash);
+  if (window.location.hash) history.replaceState(null, "", window.location.pathname);
+  return code;
+}
+
+function rememberScannedCode(code: RoomCode) {
+  scannedCode = code;
+  typedRoomId.value = code.roomId;
+  typedPassword.value = code.password;
+}
+
+/** Browsers can open a scanned code in a tab that already shows Instasend, without loading it again. */
+function openScannedCode() {
+  const code = takeCodeFromAddress();
+  const hasOtherDevice = phase.value === "connecting" || phase.value === "connected";
+  if (!code || hasOtherDevice) return;
+  rememberScannedCode(code);
+  getNewCode();
+}
+
 function rejectGuest() {
   session.rejectGuest();
   phase.value = "ready";
@@ -125,7 +159,13 @@ function warnAboutUnsavedFiles(event: BeforeUnloadEvent) {
 }
 
 onMounted(() => {
+  const code = takeCodeFromAddress();
+  if (code) {
+    savedRoom.clear();
+    rememberScannedCode(code);
+  }
   startSession();
+  window.addEventListener("hashchange", openScannedCode);
   window.addEventListener("pagehide", endSessionOnLeave);
   window.addEventListener("beforeunload", warnAboutUnsavedFiles);
 });
@@ -133,6 +173,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   screenWakeLock.stop();
   session.close();
+  window.removeEventListener("hashchange", openScannedCode);
   window.removeEventListener("pagehide", endSessionOnLeave);
   window.removeEventListener("beforeunload", warnAboutUnsavedFiles);
 });
@@ -146,6 +187,8 @@ onBeforeUnmount(() => {
 
     <PairingForm
       v-else-if="phase === 'ready' || phase === 'waitingForHost'"
+      v-model:typed-room-id="typedRoomId"
+      v-model:typed-password="typedPassword"
       :room-id="roomId"
       :password="password"
       :notice="codeNotice"

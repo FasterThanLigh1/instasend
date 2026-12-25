@@ -33,7 +33,7 @@ Files go directly from one device to the other and are never stored on a server.
 ## Capabilities and Constraints
 
 **Works today**
-- Every page shows a 6-digit ID and a 6-character password. The other device enters them, and the first device must accept.
+- Every page shows a 6-digit ID, a 6-character password and a QR code. The other device enters the code or scans it with the phone's Camera app, and the first device must accept.
 - Either device sends one file at a time in each direction. The receiver accepts each file first.
 - The receiver holds at most 100 MB, including files not yet marked as saved.
 - Received files stay on the page until the user marks them as saved, because the browser cannot report when saving finishes.
@@ -42,7 +42,7 @@ Files go directly from one device to the other and are never stored on a server.
 
 **Decided, not built yet**
 - The interface is offered in Vietnamese and English. It is Vietnamese only today.
-- Planned: QR code and choosing several files at once.
+- Planned: choosing several files at once.
 
 **Not in the product**
 - Accounts, history, server storage, native apps, text or clipboard sharing.
