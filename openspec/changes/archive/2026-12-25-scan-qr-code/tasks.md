@@ -16,5 +16,5 @@
 
 ## 3. Thử thật
 
-- [ ] 3.1 PO thử trên bản Render: iPhone quét QR trên MacBook bằng app Camera, MacBook chấp nhận, rồi gửi file hai chiều
-- [ ] 3.2 PO quét một lần bằng app chat công ty hay dùng, và ghi lại trang có mở và lưu được file không
+- [x] 3.1 PO thử trên bản Render: iPhone quét QR trên MacBook bằng app Camera, MacBook chấp nhận, rồi gửi file hai chiều
+- [ ] 3.2 PO quét một lần bằng app chat công ty hay dùng, và ghi lại trang có mở và lưu được file không (PO báo bản live chạy tốt, chưa nói riêng kết quả với app chat)
