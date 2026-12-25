@@ -12,31 +12,84 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"instasend/server/ratelimit"
 	"instasend/server/room"
 )
 
 const (
-	maxMessageBytes = 32 * 1024
-	writeTimeout    = 5 * time.Second
+	maxMessageBytes     = 32 * 1024
+	writeTimeout        = 5 * time.Second
+	expiryInterval      = 30 * time.Second
+	maxConnections      = 1000
+	maxCreatesPerMinute = 30
+	maxJoinsPerMinute   = 30
 )
+
+var errRateLimited = errors.New("too many requests from this IP")
 
 // Server handles the WebSocket endpoint.
 type Server struct {
-	rooms *room.Registry
+	rooms           *room.Registry
+	creates         *ratelimit.Limiter
+	joins           *ratelimit.Limiter
+	clientIPHeader  string
+	connectionSlots chan struct{}
 
 	mutex       sync.Mutex
 	lastMember  room.MemberID
 	connections map[room.MemberID]*websocket.Conn
 }
 
-func NewServer() *Server {
+// NewServer reads the client IP from clientIPHeader, or from the connection when it is empty.
+// The proxy in front of the server must overwrite that header, or clients can forge it.
+func NewServer(clientIPHeader string, now func() time.Time) *Server {
 	return &Server{
-		rooms:       room.NewRegistry(),
-		connections: make(map[room.MemberID]*websocket.Conn),
+		rooms:           room.NewRegistry(now),
+		creates:         ratelimit.New(maxCreatesPerMinute, now),
+		joins:           ratelimit.New(maxJoinsPerMinute, now),
+		clientIPHeader:  clientIPHeader,
+		connectionSlots: make(chan struct{}, maxConnections),
+		connections:     make(map[room.MemberID]*websocket.Conn),
+	}
+}
+
+// CloseExpiredRooms runs until the context ends.
+func (server *Server) CloseExpiredRooms(ctx context.Context) {
+	ticker := time.NewTicker(expiryInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			server.closeExpiredRooms()
+		}
+	}
+}
+
+func (server *Server) closeExpiredRooms() {
+	for _, host := range server.rooms.CloseExpired() {
+		// One slow client must not delay the others.
+		go server.expire(host)
+	}
+}
+
+func (server *Server) expire(host room.MemberID) {
+	server.send(host, serverMessage{Type: typeRoomExpired})
+	if connection := server.connectionOf(host); connection != nil {
+		connection.Close(websocket.StatusNormalClosure, "room expired")
 	}
 }
 
 func (server *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	select {
+	case server.connectionSlots <- struct{}{}:
+		defer func() { <-server.connectionSlots }()
+	default:
+		http.Error(writer, "server is full", http.StatusServiceUnavailable)
+		return
+	}
+
 	connection, err := websocket.Accept(writer, request, nil)
 	if err != nil {
 		log.Printf("accept WebSocket: %v", err)
@@ -45,13 +98,13 @@ func (server *Server) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 	defer connection.CloseNow()
 	connection.SetReadLimit(maxMessageBytes)
 
-	member := server.register(connection)
-	defer server.disconnect(member)
+	sender := client{member: server.register(connection), ip: clientIP(request, server.clientIPHeader)}
+	defer server.disconnect(sender.member)
 
-	server.readMessages(request.Context(), member, connection)
+	server.readMessages(request.Context(), sender, connection)
 }
 
-func (server *Server) readMessages(ctx context.Context, member room.MemberID, connection *websocket.Conn) {
+func (server *Server) readMessages(ctx context.Context, sender client, connection *websocket.Conn) {
 	for {
 		_, data, err := connection.Read(ctx)
 		if err != nil {
@@ -59,55 +112,67 @@ func (server *Server) readMessages(ctx context.Context, member room.MemberID, co
 		}
 		message, err := parseClientMessage(data)
 		if err != nil {
-			server.sendError(member, err)
+			server.sendError(sender.member, err)
 			connection.Close(websocket.StatusPolicyViolation, "invalid message")
 			return
 		}
-		if err := server.handle(member, message); err != nil {
-			server.sendError(member, err)
+		if err := server.handle(sender, message); err != nil {
+			server.sendError(sender.member, err)
 		}
 	}
 }
 
-func (server *Server) handle(member room.MemberID, message clientMessage) error {
+func (server *Server) handle(sender client, message clientMessage) error {
 	switch message.Type {
 	case typeCreateRoom:
-		return server.createRoom(member)
+		return server.createRoom(sender)
 	case typeJoinRoom:
-		return server.joinRoom(member, room.Credentials{RoomID: message.RoomID, Password: message.Password})
+		return server.joinRoom(sender, room.Credentials{RoomID: message.RoomID, Password: message.Password})
 	case typeAcceptGuest:
-		return server.acceptGuest(member)
+		return server.acceptGuest(sender.member)
 	case typeRejectGuest:
-		return server.rejectGuest(member)
+		return server.rejectGuest(sender.member)
 	case typeSignal:
-		return server.forwardSignal(member, message)
+		return server.forwardSignal(sender.member, message)
 	default:
 		return errInvalidMessage
 	}
 }
 
-func (server *Server) createRoom(member room.MemberID) error {
-	credentials, err := server.rooms.Create(member)
+func (server *Server) createRoom(host client) error {
+	if !server.creates.Allow(host.ip) {
+		return errRateLimited
+	}
+	credentials, err := server.rooms.Create(host.member)
 	if err != nil {
 		return err
 	}
-	server.send(member, serverMessage{Type: typeRoomCreated, RoomID: credentials.RoomID, Password: credentials.Password})
+	server.send(host.member, serverMessage{Type: typeRoomCreated, RoomID: credentials.RoomID, Password: credentials.Password})
 	return nil
 }
 
-func (server *Server) joinRoom(guest room.MemberID, credentials room.Credentials) error {
-	host, err := server.rooms.Join(guest, credentials)
+func (server *Server) joinRoom(guest client, credentials room.Credentials) error {
+	if !server.joins.Allow(guest.ip) {
+		return errRateLimited
+	}
+	result, err := server.rooms.Join(guest.member, guest.ip, credentials)
+	if result.NewPassword != "" {
+		server.send(result.Host, serverMessage{Type: typePasswordChanged, Password: result.NewPassword})
+	}
 	switch {
 	case errors.Is(err, room.ErrWrongCredentials):
-		server.send(guest, joinRejected(reasonWrongCredentials))
+		server.send(guest.member, joinRejected(reasonWrongCredentials))
+		return nil
+	case errors.Is(err, room.ErrBlocked):
+		server.send(guest.member, joinRejected(reasonBlocked))
 		return nil
 	case errors.Is(err, room.ErrRoomFull):
-		server.send(guest, joinRejected(reasonRoomFull))
+		server.send(guest.member, joinRejected(reasonRoomFull))
 		return nil
 	case err != nil:
 		return err
 	}
-	server.send(host, serverMessage{Type: typeJoinRequested})
+	server.send(result.Host, serverMessage{Type: typeJoinRequested})
 	return nil
 }
 
@@ -158,9 +223,7 @@ func (server *Server) disconnect(member room.MemberID) {
 
 // send drops the message when the member is gone: their own read loop cleans up.
 func (server *Server) send(member room.MemberID, message serverMessage) {
-	server.mutex.Lock()
-	connection := server.connections[member]
-	server.mutex.Unlock()
+	connection := server.connectionOf(member)
 	if connection == nil {
 		return
 	}
@@ -172,6 +235,12 @@ func (server *Server) send(member room.MemberID, message serverMessage) {
 	}
 }
 
+func (server *Server) connectionOf(member room.MemberID) *websocket.Conn {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	return server.connections[member]
+}
+
 func (server *Server) sendError(member room.MemberID, err error) {
 	message := serverMessage{Type: typeError}
 	switch {
@@ -181,6 +250,9 @@ func (server *Server) sendError(member room.MemberID, err error) {
 	case errors.Is(err, room.ErrNotAllowed), errors.Is(err, room.ErrAlreadyInRoom):
 		message.Code = codeNotAllowed
 		message.Message = "Thao tác này không còn dùng được. Hãy lấy mã mới rồi thử lại."
+	case errors.Is(err, errRateLimited):
+		message.Code = codeRateLimited
+		message.Message = "Có quá nhiều yêu cầu từ mạng này. Hãy thử lại sau một phút."
 	default:
 		log.Printf("handle message: %v", err)
 		message.Code = codeServerError
@@ -192,6 +264,7 @@ func (server *Server) sendError(member room.MemberID, err error) {
 func joinRejected(reason string) serverMessage {
 	messages := map[string]string{
 		reasonWrongCredentials: "ID hoặc password không đúng. Kiểm tra lại mã trên máy kia.",
+		reasonBlocked:          "Đã nhập sai quá nhiều lần. Tải lại trang trên máy kia để lấy mã mới, rồi nhập mã đó.",
 		reasonRoomFull:         "Máy kia đang kết nối với máy khác. Hãy lấy mã mới trên máy kia.",
 		reasonDeclined:         "Máy kia đã từ chối kết nối.",
 	}

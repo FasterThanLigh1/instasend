@@ -9,6 +9,15 @@ import (
 	"fmt"
 	"math/big"
 	"sync"
+	"time"
+)
+
+// Lifetime is how long a room without a guest stays open.
+const Lifetime = 10 * time.Minute
+
+const (
+	maxWrongAttemptsPerIP   = 5
+	maxWrongAttemptsPerRoom = 20
 )
 
 const (
@@ -22,6 +31,7 @@ const (
 
 var (
 	ErrWrongCredentials = errors.New("wrong room ID or password")
+	ErrBlocked          = errors.New("too many wrong passwords from this IP")
 	ErrRoomFull         = errors.New("room already has a guest")
 	ErrAlreadyInRoom    = errors.New("member is already in a room")
 	ErrNotAllowed       = errors.New("action is not allowed right now")
@@ -39,11 +49,21 @@ type Credentials struct {
 	Password string
 }
 
+// JoinResult tells who must be notified after a join attempt.
+type JoinResult struct {
+	Host MemberID
+	// NewPassword is set when wrong attempts made the room change its password.
+	NewPassword string
+}
+
 type room struct {
-	credentials Credentials
-	host        MemberID
-	guest       MemberID
-	accepted    bool
+	credentials       Credentials
+	host              MemberID
+	guest             MemberID
+	accepted          bool
+	createdAt         time.Time
+	wrongAttempts     int
+	wrongAttemptsByIP map[string]int
 }
 
 // Registry holds every open room in memory. It is safe for concurrent use.
@@ -52,13 +72,16 @@ type Registry struct {
 	roomsByID    map[string]*room
 	roomByMember map[MemberID]*room
 	generateID   func() (string, error)
+	now          func() time.Time
 }
 
-func NewRegistry() *Registry {
+// NewRegistry takes the clock, so tests can control expiry.
+func NewRegistry(now func() time.Time) *Registry {
 	return &Registry{
 		roomsByID:    make(map[string]*room),
 		roomByMember: make(map[MemberID]*room),
 		generateID:   randomID,
+		now:          now,
 	}
 }
 
@@ -79,28 +102,43 @@ func (registry *Registry) Create(host MemberID) (Credentials, error) {
 	if err != nil {
 		return Credentials{}, err
 	}
-	created := &room{credentials: Credentials{RoomID: roomID, Password: password}, host: host}
+	created := &room{
+		credentials:       Credentials{RoomID: roomID, Password: password},
+		host:              host,
+		createdAt:         registry.now(),
+		wrongAttemptsByIP: make(map[string]int),
+	}
 	registry.roomsByID[roomID] = created
 	registry.roomByMember[host] = created
 	return created.credentials, nil
 }
 
-// Join asks to enter a room and returns the host who must accept.
-// The empty room the guest was hosting is closed.
-func (registry *Registry) Join(guest MemberID, credentials Credentials) (MemberID, error) {
+// Join asks to enter a room. On success the host must still accept,
+// and the empty room the guest was hosting is closed.
+func (registry *Registry) Join(guest MemberID, guestIP string, credentials Credentials) (JoinResult, error) {
 	registry.mutex.Lock()
 	defer registry.mutex.Unlock()
 
 	ownRoom := registry.roomByMember[guest]
 	if ownRoom != nil && (ownRoom.host != guest || ownRoom.guest != noMember) {
-		return noMember, ErrNotAllowed
+		return JoinResult{}, ErrNotAllowed
 	}
 	target := registry.roomsByID[credentials.RoomID]
-	if target == nil || target == ownRoom || !samePassword(target.credentials.Password, credentials.Password) {
-		return noMember, ErrWrongCredentials
+	if target == nil || target == ownRoom {
+		return JoinResult{}, ErrWrongCredentials
+	}
+	if target.wrongAttemptsByIP[guestIP] >= maxWrongAttemptsPerIP {
+		return JoinResult{}, ErrBlocked
+	}
+	if !samePassword(target.credentials.Password, credentials.Password) {
+		newPassword, err := target.recordWrongAttempt(guestIP)
+		if err != nil {
+			return JoinResult{}, err
+		}
+		return JoinResult{Host: target.host, NewPassword: newPassword}, ErrWrongCredentials
 	}
 	if target.guest != noMember {
-		return noMember, ErrRoomFull
+		return JoinResult{}, ErrRoomFull
 	}
 
 	if ownRoom != nil {
@@ -108,7 +146,22 @@ func (registry *Registry) Join(guest MemberID, credentials Credentials) (MemberI
 	}
 	target.guest = guest
 	registry.roomByMember[guest] = target
-	return target.host, nil
+	return JoinResult{Host: target.host}, nil
+}
+
+// CloseExpired closes rooms that got no guest in time and returns their hosts.
+func (registry *Registry) CloseExpired() []MemberID {
+	registry.mutex.Lock()
+	defer registry.mutex.Unlock()
+
+	var hosts []MemberID
+	for _, open := range registry.roomsByID {
+		if open.guest == noMember && registry.now().Sub(open.createdAt) >= Lifetime {
+			hosts = append(hosts, open.host)
+			registry.close(open)
+		}
+	}
+	return hosts
 }
 
 // Accept lets the waiting guest in and returns that guest.
@@ -197,6 +250,23 @@ func (registry *Registry) unusedID() (string, error) {
 		}
 	}
 	return "", ErrNoFreeID
+}
+
+// recordWrongAttempt returns the new password when the room had too many wrong attempts.
+// This does not depend on the IP, so it still works when IPs are forged.
+func (current *room) recordWrongAttempt(guestIP string) (newPassword string, err error) {
+	current.wrongAttemptsByIP[guestIP]++
+	current.wrongAttempts++
+	if current.wrongAttempts < maxWrongAttemptsPerRoom {
+		return "", nil
+	}
+	newPassword, err = randomPassword()
+	if err != nil {
+		return "", err
+	}
+	current.credentials.Password = newPassword
+	current.wrongAttempts = 0
+	return newPassword, nil
 }
 
 func (current *room) other(member MemberID) MemberID {

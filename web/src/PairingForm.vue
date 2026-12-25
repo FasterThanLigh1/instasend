@@ -7,7 +7,7 @@ const typedPassword = ref("");
 </script>
 
 <script setup lang="ts">
-defineProps<{ roomId: string; password: string; waiting: boolean; error: string }>();
+defineProps<{ roomId: string; password: string; passwordChanged: boolean; waiting: boolean; error: string }>();
 const emit = defineEmits<{ join: [roomId: string, password: string]; cancel: [] }>();
 
 function submit() {
@@ -24,6 +24,7 @@ function submit() {
       <dt>Password</dt>
       <dd>{{ password }}</dd>
     </dl>
+    <p v-if="passwordChanged" role="status">Password đã đổi vì có người nhập sai nhiều lần. Dùng password mới ở trên.</p>
   </section>
 
   <section aria-labelledby="join-title">

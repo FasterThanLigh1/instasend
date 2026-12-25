@@ -20,7 +20,7 @@ Tool nội bộ công ty, chỉ làm một việc: truyền file giữa hai máy
 | Truyền file | WebRTC DataChannel | Đi thẳng giữa hai máy khi được, có mã hóa sẵn |
 | Signaling | Go + WebSocket | Chỉ chuyển vài message, một binary là đủ |
 | Frontend | Vue 3 + TypeScript + Vite | Bạn đã quen |
-| Triển khai | Go nhúng frontend bằng `go:embed`, Caddy lo HTTPS | Chạy bằng Docker Compose |
+| Triển khai | Go nhúng frontend bằng `go:embed`, đóng gói bằng Docker, chạy trên Render | Render lo HTTPS, không cần tên miền |
 
 Bước 1 thử bằng HTTP qua IP nội bộ, chỉ với file giả. Từ bước 2, HTTPS là bắt buộc, kể cả trong mạng nội bộ, vì Wake Lock chỉ chạy trên HTTPS và password không được gửi dạng rõ qua mạng.
 
@@ -58,25 +58,25 @@ Không cần database. Server restart thì người dùng chỉ việc lấy mã
 ## Bảo mật và chống lạm dụng
 
 - Password sinh ngẫu nhiên, ít nhất 6 ký tự, bỏ các ký tự dễ nhầm.
-- Một IP nhập sai 5 lần ở một room thì bị chặn khỏi room đó, không hủy room. Room bị sai quá nhiều từ nhiều IP thì đổi password và báo cho máy A.
-- Rate limit theo IP cho tạo room và join. Đặt ngưỡng rộng, vì cả văn phòng có thể chung một IP. Lấy IP thật từ header do Caddy đặt.
+- Một IP nhập sai 5 lần ở một room thì bị chặn khỏi room đó, không hủy room. Room bị sai tổng cộng 20 lần thì đổi password và báo cho máy A.
+- Rate limit theo IP cho tạo room và join. Đặt ngưỡng rộng (30 lần mỗi phút), vì cả văn phòng có thể chung một IP. Lấy IP thật từ header mà client không giả được.
 - Máy A thấy thông báo và bấm chấp nhận trước khi B vào.
 - QR đặt secret sau dấu `#` để không nằm trong log HTTP.
-- WebRTC mã hóa đường truyền. Người dùng vẫn phải tin signaling server, chấp nhận được vì server do công ty tự vận hành.
+- WebRTC mã hóa đường truyền. Người dùng vẫn phải tin nơi chạy signaling server. Trước khi gửi danh bạ thật, công ty phải chấp nhận Render hoặc chuyển image sang server công ty.
 
 ## Hosting và chi phí
 
-Signaling rất nhẹ, một server nội bộ hoặc VPS nhỏ là đủ.
+Dùng Render bản miễn phí khi thử. Bản này ngủ sau 15 phút không dùng, lần mở sau chờ khoảng 1 phút. Lên gói trả phí khi cả công ty dùng.
 
 File đi thẳng giữa hai máy nên không tốn phí relay.
 
 ## Lộ trình
 
 1. **Prototype:** signaling Go, chunk, backpressure, gửi từng file giữa hai máy thật trong cùng Wi-Fi ở nhà, thử cả file 100 MB trên iPhone thật.
-2. **Chạy thật:** HTTPS, thử iPhone, Android và laptop trong cùng Wi-Fi.
+2. **Chạy thật:** HTTPS trên Render, chống dò mã, rate limit, mã hết hạn, giữ màn hình sáng, thử iPhone, Android và laptop trong cùng Wi-Fi.
 3. **Truyền file đầy đủ:** chọn nhiều file một lần, thử tổng 100 MB trên máy thật.
-4. **Hoàn thiện:** QR, vào lại room, bảo mật, rate limit, giao diện mobile, báo lỗi dễ hiểu khi hai máy không nối thẳng được.
-5. **Triển khai nội bộ:** Docker Compose, README ngắn về cách chạy và biến môi trường.
+4. **Hoàn thiện:** QR, vào lại room, giao diện mobile, báo lỗi dễ hiểu khi hai máy không nối thẳng được.
+5. **Triển khai nội bộ:** chọn gói Render trả phí hoặc server công ty.
 
 ## Để sau: khác subnet và VPN
 

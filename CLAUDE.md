@@ -4,7 +4,7 @@ Instasend is an internal company web app that does one thing: send files between
 
 - `/server`: Go signaling server over WebSocket. It embeds the built frontend with `go:embed`.
 - `/web`: Vue 3, TypeScript and Vite.
-- `/deploy`: Docker Compose and Caddyfile.
+- `Dockerfile` and `render.yaml`: the image and the Render service. Render provides HTTPS.
 
 Scope, limits and roadmap are in `docs/Plan web truyền file giữa các thiết bị, không đăng nhập.md`. Read it before planning a feature.
 

@@ -4,10 +4,11 @@ import type { ReceivedFiles } from "./transfer/receivedFiles";
 import { FileReceiver, type IncomingFile } from "./transfer/receiver";
 import { FileSender, type OutgoingFile } from "./transfer/sender";
 
-export type EndReason = "serverUnreachable" | "peerLeft" | "cannotConnect" | "connectionLost";
+export type EndReason = "serverUnreachable" | "roomExpired" | "peerLeft" | "cannotConnect" | "connectionLost";
 
 export interface SessionEvents {
   onRoomCreated(roomId: string, password: string): void;
+  onPasswordChanged(password: string): void;
   onJoinRequested(): void;
   onJoinRequestCancelled(): void;
   onJoinRejected(reason: JoinRejectedReason, message: string): void;
@@ -95,7 +96,14 @@ export class Session {
       case "peerLeft":
         this.handlePeerLeft();
         break;
+      case "passwordChanged":
+        this.events.onPasswordChanged(message.password);
+        break;
+      case "roomExpired":
+        this.end("roomExpired");
+        break;
       case "error":
+        this.waitingForHost = false;
         if (!this.connected) this.events.onError(message.message);
         break;
     }

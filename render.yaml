@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: instasend
+    runtime: docker
+    region: singapore
+    plan: free
+    envVars:
+      # Render's proxy keeps X-Forwarded-For values sent by clients, so that header can be forged.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

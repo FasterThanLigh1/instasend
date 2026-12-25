@@ -11,7 +11,7 @@ export type ClientMessage =
   | { type: "rejectGuest" }
   | ({ type: "signal" } & SessionSignal);
 
-export type JoinRejectedReason = "wrongCredentials" | "roomFull" | "declined";
+export type JoinRejectedReason = "wrongCredentials" | "blocked" | "roomFull" | "declined";
 
 export type ServerMessage =
   | { type: "roomCreated"; roomId: string; password: string }
@@ -20,6 +20,8 @@ export type ServerMessage =
   | { type: "joinRejected"; reason: JoinRejectedReason; message: string }
   | ({ type: "signal" } & SessionSignal)
   | { type: "peerLeft" }
+  | { type: "passwordChanged"; password: string }
+  | { type: "roomExpired" }
   | { type: "error"; code: string; message: string };
 
 export interface SignalingEvents {

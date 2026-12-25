@@ -7,6 +7,7 @@ const BYTES_PER_MB = 1024 * 1024;
 
 export const END_TEXTS: Record<EndReason, string> = {
   serverUnreachable: "Không kết nối được tới server. Kiểm tra server còn chạy và máy này còn Wi-Fi.",
+  roomExpired: "Mã đã hết hạn vì chưa có máy nào kết nối. Lấy mã mới để tiếp tục.",
   peerLeft: "Máy kia đã rời đi. Lấy mã mới để kết nối lại.",
   cannotConnect:
     "Hai máy không nối được với nhau. Kiểm tra hai máy dùng cùng Wi-Fi, không phải Wi-Fi khách, và trình duyệt được phép truy cập mạng cục bộ.",

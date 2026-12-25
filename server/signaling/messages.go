@@ -13,17 +13,20 @@ const (
 	typeRejectGuest = "rejectGuest"
 	typeSignal      = "signal"
 
-	typeRoomCreated   = "roomCreated"
-	typeJoinRequested = "joinRequested"
-	typeJoinAccepted  = "joinAccepted"
-	typeJoinRejected  = "joinRejected"
-	typePeerLeft      = "peerLeft"
-	typeError         = "error"
+	typeRoomCreated     = "roomCreated"
+	typeJoinRequested   = "joinRequested"
+	typeJoinAccepted    = "joinAccepted"
+	typeJoinRejected    = "joinRejected"
+	typePeerLeft        = "peerLeft"
+	typePasswordChanged = "passwordChanged"
+	typeRoomExpired     = "roomExpired"
+	typeError           = "error"
 )
 
 // Reasons for joinRejected.
 const (
 	reasonWrongCredentials = "wrongCredentials"
+	reasonBlocked          = "blocked"
 	reasonRoomFull         = "roomFull"
 	reasonDeclined         = "declined"
 )
@@ -32,6 +35,7 @@ const (
 const (
 	codeInvalidMessage = "invalidMessage"
 	codeNotAllowed     = "notAllowed"
+	codeRateLimited    = "rateLimited"
 	codeServerError    = "serverError"
 )
 
