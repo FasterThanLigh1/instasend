@@ -1,6 +1,6 @@
 import { PeerConnection, type PeerRole } from "./peer";
 import { RoomSignaling } from "./roomSignaling";
-import type { JoinRejectedReason, ServerMessage } from "./signaling";
+import type { JoinRejectedReason, ServerErrorCode, ServerMessage } from "./signaling";
 import type { ReceivedFiles } from "./transfer/receivedFiles";
 import { FileReceiver, type IncomingFile } from "./transfer/receiver";
 import { FileSender, type OutgoingFile } from "./transfer/sender";
@@ -22,12 +22,12 @@ export interface SessionEvents {
   onPasswordChanged(password: string): void;
   onJoinRequested(): void;
   onJoinRequestCancelled(): void;
-  onJoinRejected(reason: JoinRejectedReason, message: string): void;
+  onJoinRejected(reason: JoinRejectedReason): void;
   onConnecting(): void;
   onConnected(): void;
   onOutgoingChange(outgoing: OutgoingFile): void;
   onIncomingChange(incoming: IncomingFile | null): void;
-  onError(message: string): void;
+  onError(code: ServerErrorCode): void;
   /** Called once. The session cannot be used afterwards. */
   onEnded(reason: EndReason): void;
 }
@@ -113,7 +113,7 @@ export class Session {
         // A declined guest already lost its own room, the others still have it.
         if (message.reason !== "declined") this.signaling.keepRoom();
         this.waitingForHost = false;
-        this.events.onJoinRejected(message.reason, message.message);
+        this.events.onJoinRejected(message.reason);
         break;
       case "joinAccepted":
         this.connectPeer("guest");
@@ -133,7 +133,7 @@ export class Session {
       case "error":
         if (this.waitingForHost) this.signaling.keepRoom();
         this.waitingForHost = false;
-        if (!this.connected) this.events.onError(message.message);
+        if (!this.connected) this.events.onError(message.code);
         break;
     }
   }

@@ -15,6 +15,9 @@ export type ClientMessage =
 
 export type JoinRejectedReason = "wrongCredentials" | "blocked" | "roomFull" | "declined";
 
+/** Matches the error codes in server/signaling/messages.go. */
+export type ServerErrorCode = "invalidMessage" | "notAllowed" | "rateLimited" | "serverError";
+
 export type ServerMessage =
   | { type: "roomCreated"; roomId: string; password: string; token: string }
   | { type: "roomRejoined"; roomId: string; password: string }
@@ -22,12 +25,12 @@ export type ServerMessage =
   | { type: "replaced" }
   | { type: "joinRequested" }
   | { type: "joinAccepted" }
-  | { type: "joinRejected"; reason: JoinRejectedReason; message: string }
+  | { type: "joinRejected"; reason: JoinRejectedReason }
   | ({ type: "signal" } & SessionSignal)
   | { type: "peerLeft" }
   | { type: "passwordChanged"; password: string }
   | { type: "roomExpired" }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: ServerErrorCode };
 
 export interface SignalingEvents {
   onOpen(): void;

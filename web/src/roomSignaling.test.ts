@@ -172,7 +172,7 @@ it("cancels the code when leaving the room", () => {
 it("tries again when the server refuses to rejoin for now", () => {
   startWithRoom().close();
   start();
-  latest().events.onMessage({ type: "error", code: "rateLimited", message: "" });
+  latest().events.onMessage({ type: "error", code: "rateLimited" });
   expect(messages.at(-1)).toEqual(created);
   vi.advanceTimersByTime(1_000);
   expect(connections).toHaveLength(3);

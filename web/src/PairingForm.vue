@@ -2,6 +2,7 @@
 import { computed, useTemplateRef, watch } from "vue";
 import QrCode from "./QrCode.vue";
 import { createCodeLink } from "./codeLink";
+import { texts } from "./texts";
 
 const props = defineProps<{
   roomId: string;
@@ -30,31 +31,31 @@ function submit() {
 
 <template>
   <section v-if="!waiting" aria-labelledby="own-code-title">
-    <h2 id="own-code-title">Mã của máy này</h2>
+    <h2 id="own-code-title">{{ texts.ownCode }}</h2>
     <dl class="code">
-      <dt>ID</dt>
+      <dt>{{ texts.id }}</dt>
       <dd>{{ roomId }}</dd>
-      <dt>Password</dt>
+      <dt>{{ texts.password }}</dt>
       <dd>{{ password }}</dd>
     </dl>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <QrCode :text="codeLink" label="Mã QR của máy này" />
-    <p>Quét bằng app Camera trên điện thoại kia.</p>
+    <QrCode :text="codeLink" :label="texts.ownQrCode" />
+    <p>{{ texts.scanWithCamera }}</p>
     <div class="actions code-actions">
-      <button :disabled="reconnecting" @click="emit('newCode')">Lấy mã mới</button>
-      <span v-if="reconnecting" role="status">Đang kết nối lại…</span>
+      <button :disabled="reconnecting" @click="emit('newCode')">{{ texts.getNewCode }}</button>
+      <span v-if="reconnecting" role="status">{{ texts.reconnecting }}</span>
     </div>
   </section>
 
   <section aria-labelledby="join-title">
-    <h2 id="join-title">Nhập mã của máy kia</h2>
+    <h2 id="join-title">{{ texts.enterOtherCode }}</h2>
     <form @submit.prevent="submit">
       <label>
-        ID
+        {{ texts.id }}
         <input v-model="typedRoomId" :disabled="waiting" inputmode="numeric" autocomplete="off" required />
       </label>
       <label>
-        Password
+        {{ texts.password }}
         <input
           v-model="typedPassword"
           :disabled="waiting"
@@ -66,9 +67,9 @@ function submit() {
         />
       </label>
       <p v-if="error" ref="error-message" class="error" role="alert">{{ error }}</p>
-      <p v-if="waiting" role="status">Đang chờ máy kia chấp nhận. Người kia cần mở trang Instasend để chấp nhận.</p>
-      <button v-if="waiting" type="button" @click="emit('newCode')">Hủy</button>
-      <button v-else class="primary" :disabled="reconnecting">Kết nối</button>
+      <p v-if="waiting" role="status">{{ texts.waitingForHost }}</p>
+      <button v-if="waiting" type="button" @click="emit('newCode')">{{ texts.cancel }}</button>
+      <button v-else class="primary" :disabled="reconnecting">{{ texts.connect }}</button>
     </form>
   </section>
 </template>

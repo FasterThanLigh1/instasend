@@ -30,6 +30,7 @@ Write code for people to read:
 - Keep controls in the same place when the view or mode changes.
 - Take colors from shared theme variables, and draw all icons in one style.
 - Write interface text in the user's words, without internal names or raw technical output.
+- Keep all interface text in `web/src/texts`, in both Vietnamese and English.
 
 ## UI behavior
 - Show what the app is doing, and confirm when it is done. Disable conflicting actions while it is busy.
@@ -57,7 +58,7 @@ Write code for people to read:
 - Free received files when the user confirms they are saved or the session ends. Never free them right after the download click: the browser does not report when saving finishes.
 
 ## Errors and data safety
-- Go functions that can fail return an `error`. Never ignore one, and send the client a message the user can understand.
+- Go functions that can fail return an `error`. Never ignore one, and send the client an error code. The page turns it into text the user can understand.
 - No `panic` outside tests and server startup.
 - A bad message or lost connection affects only its own room, never the whole server.
 - Offer a received file for download only when it is complete.

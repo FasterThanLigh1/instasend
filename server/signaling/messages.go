@@ -36,7 +36,7 @@ const (
 	reasonDeclined         = "declined"
 )
 
-// Codes for error.
+// Codes for error. The page turns them, and the reasons above, into text in the user's language.
 const (
 	codeInvalidMessage = "invalidMessage"
 	codeNotAllowed     = "notAllowed"
@@ -72,7 +72,6 @@ type serverMessage struct {
 	Token       string              `json:"token,omitempty"`
 	Reason      string              `json:"reason,omitempty"`
 	Code        string              `json:"code,omitempty"`
-	Message     string              `json:"message,omitempty"`
 	Description *sessionDescription `json:"description,omitempty"`
 	Candidate   *iceCandidate       `json:"candidate,omitempty"`
 }

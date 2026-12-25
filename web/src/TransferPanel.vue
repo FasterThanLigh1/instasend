@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { describeIncoming, describeOutgoing, formatSize } from "./texts";
+import { describeIncoming, describeOutgoing, formatSize, texts } from "./texts";
 import type { IncomingFile } from "./transfer/receiver";
 import type { OutgoingFile } from "./transfer/sender";
 
@@ -25,15 +25,15 @@ function sendChosenFile() {
 
 <template>
   <section aria-labelledby="send-title">
-    <h2 id="send-title">Gửi file</h2>
-    <p v-if="connected" class="success" role="status">Đã kết nối</p>
+    <h2 id="send-title">{{ texts.sendFile }}</h2>
+    <p v-if="connected" class="success" role="status">{{ texts.connected }}</p>
     <input ref="fileInput" type="file" hidden @change="sendChosenFile" />
-    <button v-if="connected" class="primary" :disabled="isSending" @click="fileInput!.click()">Chọn file</button>
+    <button v-if="connected" class="primary" :disabled="isSending" @click="fileInput!.click()">{{ texts.chooseFile }}</button>
     <div v-if="outgoing" class="file">
       <p class="file-name">{{ outgoing.name }} ({{ formatSize(outgoing.size) }})</p>
       <progress
         v-if="outgoing.status === 'sending'"
-        aria-label="Tiến độ gửi"
+        :aria-label="texts.sendProgress"
         :value="outgoing.sentBytes"
         :max="outgoing.size || 1"
       />
@@ -44,12 +44,12 @@ function sendChosenFile() {
   </section>
 
   <section v-if="incoming" aria-labelledby="receive-title">
-    <h2 id="receive-title">Nhận file</h2>
+    <h2 id="receive-title">{{ texts.receiveFile }}</h2>
     <div class="file">
       <p class="file-name">{{ incoming.name }} ({{ formatSize(incoming.size) }})</p>
       <progress
         v-if="incoming.status === 'receiving'"
-        aria-label="Tiến độ nhận"
+        :aria-label="texts.receiveProgress"
         :value="incoming.receivedBytes"
         :max="incoming.size || 1"
       />
@@ -57,8 +57,8 @@ function sendChosenFile() {
         {{ describeIncoming(incoming) }}
       </p>
       <div v-if="incoming.status === 'offered'" class="actions">
-        <button class="primary" @click="emit('accept')">Nhận</button>
-        <button @click="emit('decline')">Không nhận</button>
+        <button class="primary" @click="emit('accept')">{{ texts.acceptFile }}</button>
+        <button @click="emit('decline')">{{ texts.declineFile }}</button>
       </div>
     </div>
   </section>

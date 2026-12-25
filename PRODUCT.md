@@ -39,9 +39,9 @@ Files go directly from one device to the other and are never stored on a server.
 - Received files stay on the page until the user marks them as saved, because the browser cannot report when saving finishes.
 - A code stays valid for 10 minutes, even if the person showing it switches apps, locks the phone or reloads. Repeated wrong passwords block the sender's network or change the password.
 - The screen stays on while devices are connected, where the browser allows it.
+- The interface is in Vietnamese and English. It follows the browser's language until the person switches it, and each device has its own language.
 
 **Decided, not built yet**
-- The interface is offered in Vietnamese and English. It is Vietnamese only today.
 - Planned: choosing several files at once.
 
 **Not in the product**
@@ -49,10 +49,9 @@ Files go directly from one device to the other and are never stored on a server.
 - Different subnets, VPN and 4G are postponed.
 
 **Undecided**
-- How the language is chosen: from the browser, with a switch, or both.
 - Whether the company accepts Render for real contact lists, or moves the app to its own server. Until then, only fake files are used.
 
-**Terms in the current interface:** ID, Password, Chấp nhận / Từ chối (connection), Nhận / Không nhận (file), Tải về, Đã lưu. English terms are not decided.
+**Terms in the interface:** ID, Password, Chấp nhận / Từ chối (Accept / Decline, for a connection), Nhận / Không nhận (Receive / Don't receive, for a file), Tải về (Download), Đã lưu (I've saved it).
 
 ## Brand Commitments
 

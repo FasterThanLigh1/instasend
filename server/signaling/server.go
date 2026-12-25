@@ -345,27 +345,17 @@ func (server *Server) sendError(member room.MemberID, err error) {
 	switch {
 	case errors.Is(err, errInvalidMessage):
 		message.Code = codeInvalidMessage
-		message.Message = "Trang web gửi dữ liệu không hợp lệ. Hãy tải lại trang."
 	case errors.Is(err, room.ErrNotAllowed), errors.Is(err, room.ErrAlreadyInRoom):
 		message.Code = codeNotAllowed
-		message.Message = "Thao tác này không còn dùng được. Hãy lấy mã mới rồi thử lại."
 	case errors.Is(err, errRateLimited):
 		message.Code = codeRateLimited
-		message.Message = "Có quá nhiều yêu cầu từ mạng này. Hãy thử lại sau một phút."
 	default:
 		log.Printf("handle message: %v", err)
 		message.Code = codeServerError
-		message.Message = "Server gặp lỗi. Hãy thử lại sau ít phút."
 	}
 	server.send(member, message)
 }
 
 func joinRejected(reason string) serverMessage {
-	messages := map[string]string{
-		reasonWrongCredentials: "ID hoặc password không đúng. Kiểm tra lại mã trên máy kia.",
-		reasonBlocked:          "Đã nhập sai quá nhiều lần. Nhờ người kia bấm Lấy mã mới, rồi nhập mã đó.",
-		reasonRoomFull:         "Máy kia đang kết nối với máy khác. Hãy lấy mã mới trên máy kia.",
-		reasonDeclined:         "Máy kia đã từ chối kết nối.",
-	}
-	return serverMessage{Type: typeJoinRejected, Reason: reason, Message: messages[reason]}
+	return serverMessage{Type: typeJoinRejected, Reason: reason}
 }
