@@ -1,71 +1,71 @@
 # Instasend
 
-Gửi file giữa hai máy trong cùng Wi-Fi, không cần tài khoản. File đi thẳng giữa hai máy, server chỉ giúp hai máy tìm thấy nhau.
+Send files between two devices on the same Wi-Fi, without an account. Files go directly from one device to the other. The server only helps the two devices find each other.
 
-**Dùng ngay: https://instasend-lwnd.onrender.com**
+**Use it now: https://instasend-lwnd.onrender.com**
 
-Nếu 15 phút không có ai dùng, lần mở tiếp theo có thể mất khoảng một phút. Hiện chỉ gửi file giả, chưa gửi danh sách liên hệ thật.
+After 15 minutes without use, the next load can take about a minute. For now, send only fake files, not real contact lists.
 
-## Cách dùng
+## How to use it
 
-1. Mở trang trên cả hai máy, dùng chung một Wi-Fi.
-2. Trên một máy, quét mã QR của máy kia bằng app Camera, hoặc nhập ID và password của máy kia.
-3. Máy kia bấm **Chấp nhận**.
-4. Bấm **Chọn file** để gửi. Người nhận bấm **Nhận**, rồi **Tải về**.
-5. Khi file đã nằm trong máy, người nhận bấm **Đã lưu** để xóa file khỏi trang.
+1. Open the page on both devices, on the same Wi-Fi.
+2. On one device, scan the other device's QR code with the Camera app, or enter its ID and password.
+3. On the other device, press **Accept**.
+4. Press **Choose a file** to send one. The receiver presses **Receive**, then **Download**.
+5. Once the file is on the device, the receiver presses **I've saved it** to remove it from the page.
 
-Cả hai máy đều gửi và nhận được, mỗi chiều một file một lúc. Giữ trang mở trên cả hai máy cho đến khi lưu xong.
+Both devices can send and receive, one file at a time in each direction. Keep the page open on both until the files are saved.
 
-## Giới hạn
+## Limits
 
-- Máy nhận giữ tối đa 100 MB, tính cả các file chưa bấm **Đã lưu**.
-- Mã hết hạn sau 10 phút nếu chưa có máy nào kết nối.
-- Chưa hỗ trợ hai máy khác mạng, VPN hoặc 4G. Wi-Fi khách thường chặn hai máy nối với nhau.
-- Giao diện có tiếng Việt và tiếng Anh.
+- The receiving device holds at most 100 MB, including files not yet marked **I've saved it**.
+- A code expires after 10 minutes if no device connects.
+- Devices on different networks, VPN and 4G are not supported yet. Guest Wi-Fi often blocks devices from connecting to each other.
+- The interface is in Vietnamese and English.
 
-## Chạy trên máy
+## Run it locally
 
-Cần Go 1.27 và Node 24.
+You need Go 1.27 and Node 24.
 
 ```sh
 (cd web && npm ci && npm run build)
 (cd server && go run .)
 ```
 
-Mở địa chỉ mà server in ra trên cả hai máy. Nếu có nhiều địa chỉ, chọn địa chỉ Wi-Fi, thường bắt đầu bằng `192.168.`. Cách này dùng HTTP, nên chỉ gửi file giả.
+Open the address the server prints on both devices. If it prints several, use the Wi-Fi one, which usually starts with `192.168.`. This runs over HTTP, so send only fake files.
 
-Hoặc chạy bằng Docker, rồi mở `http://<IP Wi-Fi của máy>:8080`:
+Or run it with Docker, then open `http://<your computer's Wi-Fi IP>:8080`:
 
 ```sh
 docker build -t instasend .
 docker run --rm -p 8080:8080 instasend
 ```
 
-## Deploy lên Render
+## Deploy to Render
 
-Bản đang chạy tự cập nhật sau mỗi lần push lên `main`. Để tạo một bản mới:
+The live version updates after each push to `main`. To set up a new one:
 
-1. Trên Render, chọn **New → Blueprint** và nối với repo này. Render đọc cấu hình từ `render.yaml`.
-2. Mở địa chỉ `https://….onrender.com` mà Render cấp.
+1. On Render, choose **New → Blueprint** and connect this repo. Render reads its settings from `render.yaml`.
+2. Open the `https://….onrender.com` address Render gives you.
 
-Chỉ chạy một instance, vì room nằm trong RAM.
+Run only one instance, because rooms are kept in memory.
 
-| Biến môi trường | Ý nghĩa | Mặc định |
+| Environment variable | Meaning | Default |
 | --- | --- | --- |
-| `PORT` | Cổng của server | `8080` |
-| `CLIENT_IP_HEADER` | Header chứa IP thật của client. Chỉ đặt khi proxy phía trước luôn ghi đè header này. | Trống: dùng IP của kết nối |
+| `PORT` | The server's port | `8080` |
+| `CLIENT_IP_HEADER` | The header that holds the client's real IP. Set it only if the proxy in front always overwrites this header. | Empty: use the connection's IP |
 
-## Kiểm tra
+## Checks
 
 ```sh
 (cd server && go vet ./... && go test -race ./...)
 (cd web && npm test && npm run typecheck)
 ```
 
-## Cấu trúc
+## Project structure
 
-- `server/`: server Go, giữ room trong RAM và nhúng sẵn frontend đã build.
-- `web/`: frontend Vue 3, TypeScript, Tailwind và shadcn-vue.
-- `openspec/specs/`: mô tả hành vi của từng tính năng.
-- `PRODUCT.md`: người dùng, phạm vi và nguyên tắc của sản phẩm.
-- `CLAUDE.md`: quy tắc viết code.
+- `server/`: the Go server. It keeps rooms in memory and embeds the built frontend.
+- `web/`: the frontend, with Vue 3, TypeScript, Tailwind and shadcn-vue.
+- `openspec/specs/`: how each feature behaves.
+- `PRODUCT.md`: the product's users, scope and principles.
+- `CLAUDE.md`: the coding rules.
