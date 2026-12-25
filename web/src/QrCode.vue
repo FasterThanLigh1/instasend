@@ -16,7 +16,13 @@ const darkModules = computed(() =>
 </script>
 
 <template>
-  <svg class="qr-code" role="img" :aria-label="label" :viewBox="`0 0 ${qrCode.size} ${qrCode.size}`">
+  <svg
+    class="size-48 rounded-lg bg-qr-light fill-qr-dark"
+    shape-rendering="crispEdges"
+    role="img"
+    :aria-label="label"
+    :viewBox="`0 0 ${qrCode.size} ${qrCode.size}`"
+  >
     <path :d="darkModules" />
   </svg>
 </template>

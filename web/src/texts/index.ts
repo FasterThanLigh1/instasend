@@ -52,6 +52,6 @@ export function formatSize(bytes: number): string {
   return `${(bytes / BYTES_PER_MB).toLocaleString(language.value, { maximumFractionDigits: 1 })} MB`;
 }
 
-function percent(part: number, total: number): number {
+export function percent(part: number, total: number): number {
   return total === 0 ? 100 : Math.floor((part / total) * 100);
 }

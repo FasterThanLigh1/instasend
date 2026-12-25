@@ -43,6 +43,7 @@ export const vietnamese = {
   receiveProgress: "Tiến độ nhận",
   receiving: (percent: number) => `Đang nhận ${percent}%`,
   received: "Đã nhận xong",
+  nothingReceived: "File máy kia gửi sẽ hiện ở đây.",
 
   filesToSave: "File chờ lưu",
   download: "Tải về",

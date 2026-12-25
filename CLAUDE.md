@@ -3,7 +3,7 @@
 Instasend is an internal company web app that does one thing: send files between devices without an account. Device A shows an ID and password, device B enters them or scans a QR code, and files go over WebRTC.
 
 - `/server`: Go signaling server over WebSocket. It embeds the built frontend with `go:embed`.
-- `/web`: Vue 3, TypeScript and Vite.
+- `/web`: Vue 3, TypeScript, Vite and Tailwind. `web/src/components/ui` holds shadcn-vue components, edited to fit this app.
 - `Dockerfile` and `render.yaml`: the image and the Render service. Render provides HTTPS.
 
 Scope, limits and roadmap are in `docs/Plan web truyền file giữa các thiết bị, không đăng nhập.md`. Read it before planning a feature.
@@ -28,7 +28,8 @@ Write code for people to read:
 - Banned: decorative gradients, nested cards and hype copy.
 - Give each screen one clear primary action, and never show the same action twice.
 - Keep controls in the same place when the view or mode changes.
-- Take colors from shared theme variables, and draw all icons in one style.
+- Take colors from the theme variables in `web/src/style.css`, and use Lucide for icons.
+- Build controls from the components in `web/src/components/ui`. Add a missing one with `npx shadcn-vue add <name>`, and delete the parts the app does not use.
 - Write interface text in the user's words, without internal names or raw technical output.
 - Keep all interface text in `web/src/texts`, in both Vietnamese and English.
 

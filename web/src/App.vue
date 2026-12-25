@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { CircleAlert, Languages, LoaderCircle, MonitorSmartphone } from "@lucide/vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import PairingForm from "./PairingForm.vue";
-import ReceivedFileList from "./ReceivedFileList.vue";
+import StatusAnnouncer from "./StatusAnnouncer.vue";
+import StatusPanel from "./StatusPanel.vue";
 import TransferPanel from "./TransferPanel.vue";
 import { readCodeHash, type RoomCode } from "./codeLink";
 import { chooseLanguage, language } from "./language";
+import { restoreFocus } from "./restoreFocus";
 import { savedRoom } from "./savedRoom";
 import { ScreenWakeLock } from "./screenWakeLock";
 import { Session } from "./session";
@@ -39,6 +44,25 @@ let scannedCode: RoomCode | null = null;
 watch(phase, (current) => {
   if (current === "connected") screenWakeLock.start();
   else screenWakeLock.stop();
+});
+
+watch(phase, () => restoreFocus("panels"));
+watch([() => incoming.value?.status, () => files.value.length], () => restoreFocus("receive-title"));
+
+const connectionStatus = computed(() => {
+  if (reconnecting.value) return texts.value.reconnecting;
+  switch (phase.value) {
+    case "starting":
+      return texts.value.gettingCode;
+    case "waitingForHost":
+      return texts.value.waitingForHost;
+    case "connecting":
+      return texts.value.connecting;
+    case "connected":
+      return texts.value.connected;
+    default:
+      return "";
+  }
 });
 
 function startSession() {
@@ -179,58 +203,82 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main>
-    <header>
-      <h1>Instasend</h1>
-      <button v-if="language === 'vi'" lang="en" @click="chooseLanguage('en')">English</button>
-      <button v-else lang="vi" @click="chooseLanguage('vi')">Tiếng Việt</button>
+  <main class="mx-auto grid max-w-4xl gap-6 px-4 py-6 md:py-12">
+    <header class="flex items-center justify-between">
+      <h1 class="text-2xl font-semibold tracking-tight">Instasend</h1>
+      <Button v-if="language === 'vi'" variant="ghost" class="-mr-4" lang="en" @click="chooseLanguage('en')">
+        <Languages />English
+      </Button>
+      <Button v-else variant="ghost" class="-mr-4" lang="vi" @click="chooseLanguage('vi')"><Languages />Tiếng Việt</Button>
     </header>
 
-    <p v-if="phase === 'starting'" role="status">{{ texts.gettingCode }}</p>
+    <StatusAnnouncer :connection="connectionStatus" :outgoing="outgoing" :incoming="incoming" />
 
-    <PairingForm
-      v-else-if="phase === 'ready' || phase === 'waitingForHost'"
-      v-model:typed-room-id="typedRoomId"
-      v-model:typed-password="typedPassword"
-      :room-id="roomId"
-      :password="password"
-      :notice="codeNotice ? texts.codeNotices[codeNotice] : ''"
-      :reconnecting="reconnecting"
-      :waiting="phase === 'waitingForHost'"
-      :error="joinError ? describeProblem(joinError) : ''"
-      @join="join"
-      @new-code="getNewCode"
-    />
+    <div id="panels" tabindex="-1" class="grid gap-6 outline-none">
+      <StatusPanel v-if="phase === 'starting'">
+        <LoaderCircle class="size-8 text-muted-foreground motion-safe:animate-spin" />
+        <p>{{ texts.gettingCode }}</p>
+      </StatusPanel>
 
-    <section v-else-if="phase === 'joinRequested'" role="alert">
-      <h2>{{ texts.deviceWantsToConnect }}</h2>
-      <div class="actions">
-        <button class="primary" :disabled="reconnecting" @click="session.acceptGuest()">{{ texts.acceptDevice }}</button>
-        <button :disabled="reconnecting" @click="rejectGuest">{{ texts.declineDevice }}</button>
-        <span v-if="reconnecting" role="status">{{ texts.reconnecting }}</span>
-      </div>
-    </section>
+      <PairingForm
+        v-else-if="phase === 'ready'"
+        v-model:typed-room-id="typedRoomId"
+        v-model:typed-password="typedPassword"
+        :room-id="roomId"
+        :password="password"
+        :notice="codeNotice ? texts.codeNotices[codeNotice] : ''"
+        :reconnecting="reconnecting"
+        :error="joinError ? describeProblem(joinError) : ''"
+        :code-is-wrong="joinError === 'wrongCredentials'"
+        @join="join"
+        @new-code="getNewCode"
+      />
 
-    <p v-else-if="phase === 'connecting'" role="status">{{ texts.connecting }}</p>
+      <StatusPanel v-else-if="phase === 'waitingForHost'">
+        <LoaderCircle class="size-8 text-muted-foreground motion-safe:animate-spin" />
+        <p class="max-w-sm text-balance">{{ texts.waitingForHost }}</p>
+        <Button variant="outline" @click="getNewCode">{{ texts.cancel }}</Button>
+      </StatusPanel>
 
-    <section v-else-if="phase === 'ended' && endReason">
-      <p class="error" role="alert">{{ describeProblem(endReason) }}</p>
-      <button v-if="canRetry" class="primary" @click="startSession">{{ texts.tryAgain }}</button>
-      <button v-else class="primary" @click="getNewCode">{{ texts.getNewCode }}</button>
-    </section>
+      <StatusPanel v-else-if="phase === 'joinRequested'" role="alert">
+        <MonitorSmartphone class="size-8" />
+        <h2 class="text-lg font-semibold">{{ texts.deviceWantsToConnect }}</h2>
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button :disabled="reconnecting" @click="session.acceptGuest()">{{ texts.acceptDevice }}</Button>
+          <Button variant="outline" :disabled="reconnecting" @click="rejectGuest">{{ texts.declineDevice }}</Button>
+        </div>
+        <p v-if="reconnecting">{{ texts.reconnecting }}</p>
+      </StatusPanel>
 
-    <p v-if="phase === 'connected' && !canKeepScreenOn">{{ texts.keepScreenOn }}</p>
+      <StatusPanel v-else-if="phase === 'connecting'">
+        <LoaderCircle class="size-8 text-muted-foreground motion-safe:animate-spin" />
+        <p>{{ texts.connecting }}</p>
+      </StatusPanel>
 
-    <TransferPanel
-      v-if="phase === 'connected' || outgoing || incoming"
-      :connected="phase === 'connected'"
-      :outgoing="outgoing"
-      :incoming="incoming"
-      @send="(file) => session.sendFile(file)"
-      @accept="session.acceptFile()"
-      @decline="session.declineFile()"
-    />
+      <!-- Shorter when files wait below, so their Download button stays in view. -->
+      <StatusPanel v-else-if="phase === 'ended' && endReason" :class="{ 'md:min-h-80': files.length > 0 }">
+        <CircleAlert class="size-8 text-destructive" />
+        <p class="max-w-md text-balance" role="alert">{{ describeProblem(endReason) }}</p>
+        <Button v-if="canRetry" :variant="files.length > 0 ? 'outline' : 'default'" @click="startSession">{{ texts.tryAgain }}</Button>
+        <Button v-else :variant="files.length > 0 ? 'outline' : 'default'" @click="getNewCode">{{ texts.getNewCode }}</Button>
+      </StatusPanel>
 
-    <ReceivedFileList v-if="files.length > 0" :files="files" @saved="(id) => receivedFiles.remove(id)" />
+      <Alert v-if="phase === 'connected' && !canKeepScreenOn" role="status">
+        <CircleAlert />
+        <AlertDescription>{{ texts.keepScreenOn }}</AlertDescription>
+      </Alert>
+
+      <TransferPanel
+        :connected="phase === 'connected'"
+        :main-action-elsewhere="phase !== 'connected' && phase !== 'ended'"
+        :outgoing="outgoing"
+        :incoming="incoming"
+        :files="files"
+        @send="(file) => session.sendFile(file)"
+        @accept="session.acceptFile()"
+        @decline="session.declineFile()"
+        @saved="(id) => receivedFiles.remove(id)"
+      />
+    </div>
   </main>
 </template>

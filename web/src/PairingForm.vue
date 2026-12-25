@@ -1,5 +1,11 @@
 <script setup lang="ts">
+import { CircleAlert, RefreshCw } from "@lucide/vue";
 import { computed, useTemplateRef, watch } from "vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import QrCode from "./QrCode.vue";
 import { createCodeLink } from "./codeLink";
 import { texts } from "./texts";
@@ -9,8 +15,8 @@ const props = defineProps<{
   password: string;
   notice: string;
   reconnecting: boolean;
-  waiting: boolean;
   error: string;
+  codeIsWrong: boolean;
 }>();
 const emit = defineEmits<{ join: [roomId: string, password: string]; newCode: [] }>();
 const typedRoomId = defineModel<string>("typedRoomId", { required: true });
@@ -22,7 +28,7 @@ const codeLink = computed(() =>
 
 // On a phone the form is below the QR code, so an error after scanning would go unseen.
 const errorMessage = useTemplateRef("error-message");
-watch(errorMessage, (element) => element?.scrollIntoView({ block: "nearest" }));
+watch(errorMessage, (alert) => alert?.$el.scrollIntoView({ block: "nearest" }));
 
 function submit() {
   emit("join", typedRoomId.value.replace(/\s/g, ""), typedPassword.value.replace(/\s/g, "").toUpperCase());
@@ -30,46 +36,68 @@ function submit() {
 </script>
 
 <template>
-  <section v-if="!waiting" aria-labelledby="own-code-title">
-    <h2 id="own-code-title">{{ texts.ownCode }}</h2>
-    <dl class="code">
-      <dt>{{ texts.id }}</dt>
-      <dd>{{ roomId }}</dd>
-      <dt>{{ texts.password }}</dt>
-      <dd>{{ password }}</dd>
-    </dl>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <QrCode :text="codeLink" :label="texts.ownQrCode" />
-    <p>{{ texts.scanWithCamera }}</p>
-    <div class="actions code-actions">
-      <button :disabled="reconnecting" @click="emit('newCode')">{{ texts.getNewCode }}</button>
-      <span v-if="reconnecting" role="status">{{ texts.reconnecting }}</span>
-    </div>
-  </section>
+  <Card class="grid gap-0 md:min-h-116 divide-y py-0 text-base md:grid-cols-2 md:divide-x md:divide-y-0">
+    <section class="grid content-start justify-items-center gap-5 p-6" aria-labelledby="own-code-title">
+      <h2 id="own-code-title" class="justify-self-start text-lg font-semibold">{{ texts.ownCode }}</h2>
+      <div class="grid justify-items-center gap-2">
+        <QrCode :text="codeLink" :label="texts.ownQrCode" />
+        <p class="text-center text-balance text-muted-foreground">{{ texts.scanWithCamera }}</p>
+      </div>
+      <dl class="grid w-full grid-cols-2 gap-4 text-center">
+        <div>
+          <dt class="text-muted-foreground">{{ texts.id }}</dt>
+          <dd class="font-mono text-2xl font-semibold tracking-wider select-all">{{ roomId }}</dd>
+        </div>
+        <div>
+          <dt class="text-muted-foreground">{{ texts.password }}</dt>
+          <dd class="font-mono text-2xl font-semibold tracking-wider select-all">{{ password }}</dd>
+        </div>
+      </dl>
+      <Alert v-if="notice">
+        <CircleAlert />
+        <AlertDescription>{{ notice }}</AlertDescription>
+      </Alert>
+      <Button variant="outline" class="w-full" :disabled="reconnecting" @click="emit('newCode')">
+        <RefreshCw :class="{ 'motion-safe:animate-spin': reconnecting }" />
+        {{ reconnecting ? texts.reconnecting : texts.getNewCode }}
+      </Button>
+    </section>
 
-  <section aria-labelledby="join-title">
-    <h2 id="join-title">{{ texts.enterOtherCode }}</h2>
-    <form @submit.prevent="submit">
-      <label>
-        {{ texts.id }}
-        <input v-model="typedRoomId" :disabled="waiting" inputmode="numeric" autocomplete="off" required />
-      </label>
-      <label>
-        {{ texts.password }}
-        <input
-          v-model="typedPassword"
-          :disabled="waiting"
-          autocomplete="off"
-          autocapitalize="characters"
-          autocorrect="off"
-          spellcheck="false"
-          required
-        />
-      </label>
-      <p v-if="error" ref="error-message" class="error" role="alert">{{ error }}</p>
-      <p v-if="waiting" role="status">{{ texts.waitingForHost }}</p>
-      <button v-if="waiting" type="button" @click="emit('newCode')">{{ texts.cancel }}</button>
-      <button v-else class="primary" :disabled="reconnecting">{{ texts.connect }}</button>
-    </form>
-  </section>
+    <section class="p-6" aria-labelledby="join-title">
+      <h2 id="join-title" class="mb-5 text-lg font-semibold">{{ texts.enterOtherCode }}</h2>
+      <form class="grid gap-5" @submit.prevent="submit">
+        <div class="grid gap-2">
+          <Label for="other-id" class="text-base">{{ texts.id }}</Label>
+          <Input
+            id="other-id"
+            v-model="typedRoomId"
+            inputmode="numeric"
+            autocomplete="off"
+            required
+            :aria-invalid="codeIsWrong"
+            :aria-describedby="error ? 'join-error' : undefined"
+          />
+        </div>
+        <div class="grid gap-2">
+          <Label for="other-password" class="text-base">{{ texts.password }}</Label>
+          <Input
+            id="other-password"
+            v-model="typedPassword"
+            autocomplete="off"
+            autocapitalize="characters"
+            autocorrect="off"
+            spellcheck="false"
+            required
+            :aria-invalid="codeIsWrong"
+            :aria-describedby="error ? 'join-error' : undefined"
+          />
+        </div>
+        <Alert v-if="error" id="join-error" ref="error-message" variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
+        <Button type="submit" :disabled="reconnecting">{{ texts.connect }}</Button>
+      </form>
+    </section>
+  </Card>
 </template>

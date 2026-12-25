@@ -3,3 +3,4 @@ node_modules/
 !/server/webui/dist/.gitkeep
 .DS_Store
 .env
+.impeccable/review/

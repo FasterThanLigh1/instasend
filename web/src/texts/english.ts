@@ -35,6 +35,7 @@ export const english: Texts = {
   receiveProgress: "Receiving progress",
   receiving: (percent) => `Receiving ${percent}%`,
   received: "Received",
+  nothingReceived: "Files from the other device appear here.",
 
   filesToSave: "Files to save",
   download: "Download",
