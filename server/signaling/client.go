@@ -12,6 +12,7 @@ import (
 const ipv6NetworkBits = 64
 
 type client struct {
+	// member changes when this connection takes over a room.
 	member room.MemberID
 	ip     string
 }

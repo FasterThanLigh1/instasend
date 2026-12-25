@@ -1,13 +1,24 @@
 import { PeerConnection, type PeerRole } from "./peer";
-import { SignalingClient, type JoinRejectedReason, type ServerMessage } from "./signaling";
+import { RoomSignaling } from "./roomSignaling";
+import type { JoinRejectedReason, ServerMessage } from "./signaling";
 import type { ReceivedFiles } from "./transfer/receivedFiles";
 import { FileReceiver, type IncomingFile } from "./transfer/receiver";
 import { FileSender, type OutgoingFile } from "./transfer/sender";
 
-export type EndReason = "serverUnreachable" | "roomExpired" | "peerLeft" | "cannotConnect" | "connectionLost";
+export type EndReason =
+  | "serverUnreachable"
+  | "roomExpired"
+  | "openInOtherTab"
+  | "peerLeft"
+  | "cannotConnect"
+  | "connectionLost";
 
 export interface SessionEvents {
-  onRoomCreated(roomId: string, password: string): void;
+  /** The code can be used. It is the same code as before after a dropped connection. */
+  onRoomReady(roomId: string, password: string): void;
+  /** The old code stopped working. A new one follows. */
+  onCodeLost(): void;
+  onReconnecting(): void;
   onPasswordChanged(password: string): void;
   onJoinRequested(): void;
   onJoinRequestCancelled(): void;
@@ -23,7 +34,7 @@ export interface SessionEvents {
 
 /** One attempt to pair with another device, from getting a code to losing the connection. */
 export class Session {
-  private readonly signaling: SignalingClient;
+  private readonly signaling: RoomSignaling;
   private peer: PeerConnection | null = null;
   private sender: FileSender | null = null;
   private receiver: FileReceiver | null = null;
@@ -35,19 +46,21 @@ export class Session {
     private readonly receivedFiles: ReceivedFiles,
     private readonly events: SessionEvents,
   ) {
-    this.signaling = new SignalingClient({
-      onOpen: () => this.signaling.send({ type: "createRoom" }),
+    this.signaling = new RoomSignaling({
       onMessage: (message) => this.handleMessage(message),
-      onClosed: () => this.handleSignalingLost("serverUnreachable"),
+      onReconnecting: () => this.events.onReconnecting(),
+      onLost: () => this.handleSignalingLost("serverUnreachable"),
     });
   }
 
   join(roomId: string, password: string): void {
     this.waitingForHost = true;
+    this.signaling.releaseRoom();
     this.signaling.send({ type: "joinRoom", roomId, password });
   }
 
   acceptGuest(): void {
+    this.signaling.releaseRoom();
     this.signaling.send({ type: "acceptGuest" });
     void this.connectPeer("host").start();
   }
@@ -68,6 +81,12 @@ export class Session {
     this.receiver?.decline();
   }
 
+  /** Makes the current code stop working, then closes. */
+  leave(): void {
+    this.signaling.leaveRoom();
+    this.close();
+  }
+
   close(): void {
     this.ended = true;
     this.peer?.close();
@@ -78,12 +97,21 @@ export class Session {
     if (this.ended) return;
     switch (message.type) {
       case "roomCreated":
-        this.events.onRoomCreated(message.roomId, message.password);
+      case "roomRejoined":
+        this.events.onRoomReady(message.roomId, message.password);
+        break;
+      case "rejoinRejected":
+        this.events.onCodeLost();
+        break;
+      case "replaced":
+        this.end("openInOtherTab");
         break;
       case "joinRequested":
         this.events.onJoinRequested();
         break;
       case "joinRejected":
+        // A declined guest already lost its own room, the others still have it.
+        if (message.reason !== "declined") this.signaling.keepRoom();
         this.waitingForHost = false;
         this.events.onJoinRejected(message.reason, message.message);
         break;
@@ -103,6 +131,7 @@ export class Session {
         this.end("roomExpired");
         break;
       case "error":
+        if (this.waitingForHost) this.signaling.keepRoom();
         this.waitingForHost = false;
         if (!this.connected) this.events.onError(message.message);
         break;

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Lifetime is how long a room without a guest stays open.
+// Lifetime is how long a room stays open without an accepted guest.
 const Lifetime = 10 * time.Minute
 
 const (
@@ -34,6 +34,7 @@ var (
 	ErrBlocked          = errors.New("too many wrong passwords from this IP")
 	ErrRoomFull         = errors.New("room already has a guest")
 	ErrAlreadyInRoom    = errors.New("member is already in a room")
+	ErrRoomNotFound     = errors.New("no room for this token")
 	ErrNotAllowed       = errors.New("action is not allowed right now")
 	ErrNoFreeID         = errors.New("no free room ID")
 )
@@ -56,9 +57,24 @@ type JoinResult struct {
 	NewPassword string
 }
 
+// RejoinResult restores what the host was seeing.
+type RejoinResult struct {
+	Host         MemberID
+	Credentials  Credentials
+	GuestWaiting bool
+}
+
+// ExpiredRoom tells who must be notified. Guest is 0 when nobody was waiting.
+type ExpiredRoom struct {
+	Host  MemberID
+	Guest MemberID
+}
+
 type room struct {
 	credentials       Credentials
+	token             string
 	host              MemberID
+	hostAway          bool
 	guest             MemberID
 	accepted          bool
 	createdAt         time.Time
@@ -70,6 +86,7 @@ type room struct {
 type Registry struct {
 	mutex        sync.Mutex
 	roomsByID    map[string]*room
+	roomsByToken map[string]*room
 	roomByMember map[MemberID]*room
 	generateID   func() (string, error)
 	now          func() time.Time
@@ -79,38 +96,63 @@ type Registry struct {
 func NewRegistry(now func() time.Time) *Registry {
 	return &Registry{
 		roomsByID:    make(map[string]*room),
+		roomsByToken: make(map[string]*room),
 		roomByMember: make(map[MemberID]*room),
 		generateID:   randomID,
 		now:          now,
 	}
 }
 
-// Create opens a room hosted by the member.
-func (registry *Registry) Create(host MemberID) (Credentials, error) {
+// Create opens a room hosted by the member. The token lets only that host rejoin.
+func (registry *Registry) Create(host MemberID) (credentials Credentials, token string, err error) {
 	password, err := randomPassword()
 	if err != nil {
-		return Credentials{}, err
+		return Credentials{}, "", err
 	}
 
 	registry.mutex.Lock()
 	defer registry.mutex.Unlock()
 
 	if registry.roomByMember[host] != nil {
-		return Credentials{}, ErrAlreadyInRoom
+		return Credentials{}, "", ErrAlreadyInRoom
 	}
 	roomID, err := registry.unusedID()
 	if err != nil {
-		return Credentials{}, err
+		return Credentials{}, "", err
 	}
 	created := &room{
 		credentials:       Credentials{RoomID: roomID, Password: password},
+		token:             rand.Text(),
 		host:              host,
 		createdAt:         registry.now(),
 		wrongAttemptsByIP: make(map[string]int),
 	}
 	registry.roomsByID[roomID] = created
+	registry.roomsByToken[created.token] = created
 	registry.roomByMember[host] = created
-	return created.credentials, nil
+	return created.credentials, created.token, nil
+}
+
+// Rejoin gives a room back to its host, who keeps the original MemberID.
+// The caller is a new member without a room. The host may still look connected,
+// because a dead connection is not always noticed.
+func (registry *Registry) Rejoin(caller MemberID, token string) (RejoinResult, error) {
+	registry.mutex.Lock()
+	defer registry.mutex.Unlock()
+
+	if registry.roomByMember[caller] != nil {
+		return RejoinResult{}, ErrNotAllowed
+	}
+	hosted := registry.roomsByToken[token]
+	if hosted == nil || hosted.accepted {
+		return RejoinResult{}, ErrRoomNotFound
+	}
+	hosted.hostAway = false
+	return RejoinResult{
+		Host:         hosted.host,
+		Credentials:  hosted.credentials,
+		GuestWaiting: hosted.guest != noMember,
+	}, nil
 }
 
 // Join asks to enter a room. On success the host must still accept,
@@ -149,19 +191,22 @@ func (registry *Registry) Join(guest MemberID, guestIP string, credentials Crede
 	return JoinResult{Host: target.host}, nil
 }
 
-// CloseExpired closes rooms that got no guest in time and returns their hosts.
-func (registry *Registry) CloseExpired() []MemberID {
+// CloseExpired closes old rooms without an accepted guest.
+// A guest who is waiting keeps the room open only while the host is present.
+func (registry *Registry) CloseExpired() []ExpiredRoom {
 	registry.mutex.Lock()
 	defer registry.mutex.Unlock()
 
-	var hosts []MemberID
+	var expired []ExpiredRoom
 	for _, open := range registry.roomsByID {
-		if open.guest == noMember && registry.now().Sub(open.createdAt) >= Lifetime {
-			hosts = append(hosts, open.host)
+		isOld := registry.now().Sub(open.createdAt) >= Lifetime
+		hostCanAnswer := open.guest != noMember && !open.hostAway
+		if isOld && !open.accepted && !hostCanAnswer {
+			expired = append(expired, ExpiredRoom{Host: open.host, Guest: open.guest})
 			registry.close(open)
 		}
 	}
-	return hosts
+	return expired
 }
 
 // Accept lets the waiting guest in and returns that guest.
@@ -204,12 +249,29 @@ func (registry *Registry) AcceptedPeer(member MemberID) (MemberID, error) {
 	return current.other(member), nil
 }
 
+// Disconnect handles a lost connection. A host who has not accepted anyone can still
+// come back with Rejoin, so the room stays open. Everyone else leaves.
+func (registry *Registry) Disconnect(member MemberID) (peer MemberID, hadPeer bool) {
+	registry.mutex.Lock()
+	defer registry.mutex.Unlock()
+
+	current := registry.roomByMember[member]
+	if current != nil && current.host == member && !current.accepted {
+		current.hostAway = true
+		return noMember, false
+	}
+	return registry.leave(member)
+}
+
 // Leave removes the member and reports the other member, if there was one.
 // A guest who leaves before being accepted does not close the room.
 func (registry *Registry) Leave(member MemberID) (peer MemberID, hadPeer bool) {
 	registry.mutex.Lock()
 	defer registry.mutex.Unlock()
+	return registry.leave(member)
+}
 
+func (registry *Registry) leave(member MemberID) (peer MemberID, hadPeer bool) {
 	current := registry.roomByMember[member]
 	if current == nil {
 		return noMember, false
@@ -235,6 +297,7 @@ func (registry *Registry) roomAwaitingAnswer(host MemberID) (*room, error) {
 
 func (registry *Registry) close(closing *room) {
 	delete(registry.roomsByID, closing.credentials.RoomID)
+	delete(registry.roomsByToken, closing.token)
 	delete(registry.roomByMember, closing.host)
 	delete(registry.roomByMember, closing.guest)
 }

@@ -12,8 +12,13 @@ const (
 	typeAcceptGuest = "acceptGuest"
 	typeRejectGuest = "rejectGuest"
 	typeSignal      = "signal"
+	typeRejoinRoom  = "rejoinRoom"
+	typeLeaveRoom   = "leaveRoom"
 
 	typeRoomCreated     = "roomCreated"
+	typeRoomRejoined    = "roomRejoined"
+	typeRejoinRejected  = "rejoinRejected"
+	typeReplaced        = "replaced"
 	typeJoinRequested   = "joinRequested"
 	typeJoinAccepted    = "joinAccepted"
 	typeJoinRejected    = "joinRejected"
@@ -43,6 +48,7 @@ type clientMessage struct {
 	Type        string              `json:"type"`
 	RoomID      string              `json:"roomId"`
 	Password    string              `json:"password"`
+	Token       string              `json:"token"`
 	Description *sessionDescription `json:"description"`
 	Candidate   *iceCandidate       `json:"candidate"`
 }
@@ -63,6 +69,7 @@ type serverMessage struct {
 	Type        string              `json:"type"`
 	RoomID      string              `json:"roomId,omitempty"`
 	Password    string              `json:"password,omitempty"`
+	Token       string              `json:"token,omitempty"`
 	Reason      string              `json:"reason,omitempty"`
 	Code        string              `json:"code,omitempty"`
 	Message     string              `json:"message,omitempty"`
@@ -85,8 +92,10 @@ func parseClientMessage(data []byte) (clientMessage, error) {
 
 func (message clientMessage) isValid() bool {
 	switch message.Type {
-	case typeCreateRoom, typeAcceptGuest, typeRejectGuest:
+	case typeCreateRoom, typeAcceptGuest, typeRejectGuest, typeLeaveRoom:
 		return true
+	case typeRejoinRoom:
+		return message.Token != ""
 	case typeJoinRoom:
 		return message.RoomID != "" && message.Password != ""
 	case typeSignal:

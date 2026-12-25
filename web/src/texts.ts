@@ -7,11 +7,17 @@ const BYTES_PER_MB = 1024 * 1024;
 
 export const END_TEXTS: Record<EndReason, string> = {
   serverUnreachable: "Không kết nối được tới server. Kiểm tra server còn chạy và máy này còn Wi-Fi.",
+  openInOtherTab: "Mã này đang được dùng ở tab khác. Lấy mã mới nếu muốn dùng tab này.",
   roomExpired: "Mã đã hết hạn vì chưa có máy nào kết nối. Lấy mã mới để tiếp tục.",
   peerLeft: "Máy kia đã rời đi. Lấy mã mới để kết nối lại.",
   cannotConnect:
     "Hai máy không nối được với nhau. Kiểm tra hai máy dùng cùng Wi-Fi, không phải Wi-Fi khách, và trình duyệt được phép truy cập mạng cục bộ.",
   connectionLost: "Đã mất kết nối với máy kia. Giữ trang này mở trên cả hai máy rồi lấy mã mới.",
+};
+
+export const CODE_NOTICES = {
+  passwordChanged: "Password đã đổi vì có người nhập sai nhiều lần. Dùng password mới ở trên.",
+  codeLost: "Mã cũ không còn dùng được. Gửi mã mới ở trên cho người kia.",
 };
 
 const SEND_ERROR_TEXTS: Record<SendError, string> = {

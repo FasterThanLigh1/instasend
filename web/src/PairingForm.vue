@@ -7,8 +7,15 @@ const typedPassword = ref("");
 </script>
 
 <script setup lang="ts">
-defineProps<{ roomId: string; password: string; passwordChanged: boolean; waiting: boolean; error: string }>();
-const emit = defineEmits<{ join: [roomId: string, password: string]; cancel: [] }>();
+defineProps<{
+  roomId: string;
+  password: string;
+  notice: string;
+  reconnecting: boolean;
+  waiting: boolean;
+  error: string;
+}>();
+const emit = defineEmits<{ join: [roomId: string, password: string]; newCode: [] }>();
 
 function submit() {
   emit("join", typedRoomId.value.replace(/\s/g, ""), typedPassword.value.replace(/\s/g, "").toUpperCase());
@@ -24,7 +31,11 @@ function submit() {
       <dt>Password</dt>
       <dd>{{ password }}</dd>
     </dl>
-    <p v-if="passwordChanged" role="status">Password đã đổi vì có người nhập sai nhiều lần. Dùng password mới ở trên.</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <div class="actions code-actions">
+      <button :disabled="reconnecting" @click="emit('newCode')">Lấy mã mới</button>
+      <span v-if="reconnecting" role="status">Đang kết nối lại…</span>
+    </div>
   </section>
 
   <section aria-labelledby="join-title">
@@ -47,9 +58,9 @@ function submit() {
         />
       </label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="waiting" role="status">Đang chờ máy kia chấp nhận…</p>
-      <button v-if="waiting" type="button" @click="emit('cancel')">Hủy</button>
-      <button v-else class="primary">Kết nối</button>
+      <p v-if="waiting" role="status">Đang chờ máy kia chấp nhận. Người kia cần mở trang Instasend để chấp nhận.</p>
+      <button v-if="waiting" type="button" @click="emit('newCode')">Hủy</button>
+      <button v-else class="primary" :disabled="reconnecting">Kết nối</button>
     </form>
   </section>
 </template>

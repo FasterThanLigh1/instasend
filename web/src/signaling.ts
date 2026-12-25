@@ -6,6 +6,8 @@ export type SessionSignal =
 
 export type ClientMessage =
   | { type: "createRoom" }
+  | { type: "rejoinRoom"; token: string }
+  | { type: "leaveRoom" }
   | { type: "joinRoom"; roomId: string; password: string }
   | { type: "acceptGuest" }
   | { type: "rejectGuest" }
@@ -14,7 +16,10 @@ export type ClientMessage =
 export type JoinRejectedReason = "wrongCredentials" | "blocked" | "roomFull" | "declined";
 
 export type ServerMessage =
-  | { type: "roomCreated"; roomId: string; password: string }
+  | { type: "roomCreated"; roomId: string; password: string; token: string }
+  | { type: "roomRejoined"; roomId: string; password: string }
+  | { type: "rejoinRejected" }
+  | { type: "replaced" }
   | { type: "joinRequested" }
   | { type: "joinAccepted" }
   | { type: "joinRejected"; reason: JoinRejectedReason; message: string }

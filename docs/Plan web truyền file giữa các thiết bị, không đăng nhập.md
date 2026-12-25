@@ -41,8 +41,8 @@ Không cần database. Server restart thì người dùng chỉ việc lấy mã
 
 ### Vòng đời room
 
-- Hết hạn sau 10 phút nếu chưa có máy B. Sau khi ghép, room sống theo kết nối WebSocket, vì server không thấy được file đang truyền.
-- Mất WebSocket thì giữ room thêm 2 phút. Máy bị ngắt vào lại bằng token bí mật, để người dùng chuyển sang app chat gửi mã mà không mất room.
+- Hết hạn sau 10 phút nếu máy A chưa chấp nhận máy nào, trừ khi máy A đang có mặt và có máy đang chờ. Sau khi ghép, room sống theo kết nối WebSocket, vì server không thấy được file đang truyền.
+- Máy A mất WebSocket khi đang hiện mã thì room vẫn giữ tới khi hết hạn. Trang tự vào lại bằng token bí mật, để người dùng chuyển sang app chat gửi mã hoặc tải lại trang mà không mất mã.
 - Mỗi room chỉ hai máy.
 
 ## Truyền và lưu file
@@ -74,8 +74,8 @@ File đi thẳng giữa hai máy nên không tốn phí relay.
 
 1. **Prototype:** signaling Go, chunk, backpressure, gửi từng file giữa hai máy thật trong cùng Wi-Fi ở nhà, thử cả file 100 MB trên iPhone thật.
 2. **Chạy thật:** HTTPS trên Render, chống dò mã, rate limit, mã hết hạn, giữ màn hình sáng, thử iPhone, Android và laptop trong cùng Wi-Fi.
-3. **Truyền file đầy đủ:** chọn nhiều file một lần, thử tổng 100 MB trên máy thật.
-4. **Hoàn thiện:** QR, vào lại room, giao diện mobile, báo lỗi dễ hiểu khi hai máy không nối thẳng được.
+3. **Dễ dùng cho hai người:** vào lại room, rồi QR, rồi giao diện tiếng Việt và tiếng Anh.
+4. **Hoàn thiện:** chọn nhiều file một lần và thử tổng 100 MB trên máy thật, giao diện mobile, báo lỗi dễ hiểu khi hai máy không nối thẳng được.
 5. **Triển khai nội bộ:** chọn gói Render trả phí hoặc server công ty.
 
 ## Để sau: khác subnet và VPN

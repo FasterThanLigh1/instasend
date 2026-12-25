@@ -37,12 +37,12 @@ Files go directly from one device to the other and are never stored on a server.
 - Either device sends one file at a time in each direction. The receiver accepts each file first.
 - The receiver holds at most 100 MB, including files not yet marked as saved.
 - Received files stay on the page until the user marks them as saved, because the browser cannot report when saving finishes.
-- Codes expire after 10 minutes without a guest. Repeated wrong passwords block the sender's network or change the password.
+- A code stays valid for 10 minutes, even if the person showing it switches apps, locks the phone or reloads. Repeated wrong passwords block the sender's network or change the password.
 - The screen stays on while devices are connected, where the browser allows it.
 
 **Decided, not built yet**
 - The interface is offered in Vietnamese and English. It is Vietnamese only today.
-- Planned: QR code, choosing several files at once, and rejoining after a dropped connection.
+- Planned: QR code and choosing several files at once.
 
 **Not in the product**
 - Accounts, history, server storage, native apps, text or clipboard sharing.

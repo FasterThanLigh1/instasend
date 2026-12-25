@@ -5,7 +5,7 @@ import ReceivedFileList from "./ReceivedFileList.vue";
 import TransferPanel from "./TransferPanel.vue";
 import { ScreenWakeLock } from "./screenWakeLock";
 import { Session, type EndReason } from "./session";
-import { END_TEXTS } from "./texts";
+import { CODE_NOTICES, END_TEXTS } from "./texts";
 import { ReceivedFiles, type ReceivedFile } from "./transfer/receivedFiles";
 import type { IncomingFile } from "./transfer/receiver";
 import type { OutgoingFile } from "./transfer/sender";
@@ -15,9 +15,11 @@ type Phase = "starting" | "ready" | "joinRequested" | "waitingForHost" | "connec
 const phase = ref<Phase>("starting");
 const roomId = ref("");
 const password = ref("");
-const passwordChanged = ref(false);
+const codeNotice = ref("");
+const reconnecting = ref(false);
 const joinError = ref("");
 const endMessage = ref("");
+const canRetry = ref(false);
 const canKeepScreenOn = ref(true);
 const outgoing = ref<OutgoingFile | null>(null);
 const incoming = ref<IncomingFile | null>(null);
@@ -35,19 +37,26 @@ watch(phase, (current) => {
 function startSession() {
   session?.close();
   phase.value = "starting";
-  passwordChanged.value = false;
+  codeNotice.value = "";
+  reconnecting.value = false;
   outgoing.value = null;
   incoming.value = null;
   session = new Session(receivedFiles, {
-    onRoomCreated(newRoomId, newPassword) {
+    onRoomReady(newRoomId, newPassword) {
+      reconnecting.value = false;
       roomId.value = newRoomId;
       password.value = newPassword;
       phase.value = "ready";
     },
     onPasswordChanged(newPassword) {
       password.value = newPassword;
-      passwordChanged.value = true;
+      codeNotice.value = CODE_NOTICES.passwordChanged;
     },
+    onCodeLost() {
+      codeNotice.value = CODE_NOTICES.codeLost;
+      phase.value = "starting";
+    },
+    onReconnecting: () => (reconnecting.value = true),
     onJoinRequested: () => (phase.value = "joinRequested"),
     onJoinRequestCancelled: () => (phase.value = "ready"),
     onJoinRejected(reason, message) {
@@ -70,6 +79,7 @@ function showError(message: string) {
     // Without a code there is nothing to show but the error.
     session.close();
     endMessage.value = message;
+    canRetry.value = false;
     phase.value = "ended";
     return;
   }
@@ -79,11 +89,14 @@ function showError(message: string) {
 
 function showEnded(reason: EndReason) {
   endMessage.value = END_TEXTS[reason];
+  // The code may still be valid, so trying again keeps it.
+  canRetry.value = reason === "serverUnreachable";
   phase.value = "ended";
 }
 
 function getNewCode() {
   joinError.value = "";
+  session.leave();
   startSession();
 }
 
@@ -100,6 +113,9 @@ function rejectGuest() {
 
 /** Closing right away tells the other device, instead of leaving it to time out. */
 function endSessionOnLeave() {
+  // A code that is still being shown must survive a reload.
+  const involvesOtherDevice = ["waitingForHost", "connecting", "connected"].includes(phase.value);
+  if (!involvesOtherDevice) return;
   session.close();
   showEnded("connectionLost");
 }
@@ -132,18 +148,20 @@ onBeforeUnmount(() => {
       v-else-if="phase === 'ready' || phase === 'waitingForHost'"
       :room-id="roomId"
       :password="password"
-      :password-changed="passwordChanged"
+      :notice="codeNotice"
+      :reconnecting="reconnecting"
       :waiting="phase === 'waitingForHost'"
       :error="joinError"
       @join="join"
-      @cancel="getNewCode"
+      @new-code="getNewCode"
     />
 
     <section v-else-if="phase === 'joinRequested'" role="alert">
       <h2>Một máy muốn kết nối</h2>
       <div class="actions">
-        <button class="primary" @click="session.acceptGuest()">Chấp nhận</button>
-        <button @click="rejectGuest">Từ chối</button>
+        <button class="primary" :disabled="reconnecting" @click="session.acceptGuest()">Chấp nhận</button>
+        <button :disabled="reconnecting" @click="rejectGuest">Từ chối</button>
+        <span v-if="reconnecting" role="status">Đang kết nối lại…</span>
       </div>
     </section>
 
@@ -151,7 +169,8 @@ onBeforeUnmount(() => {
 
     <section v-else-if="phase === 'ended'">
       <p class="error" role="alert">{{ endMessage }}</p>
-      <button class="primary" @click="getNewCode">Lấy mã mới</button>
+      <button v-if="canRetry" class="primary" @click="startSession">Thử lại</button>
+      <button v-else class="primary" @click="getNewCode">Lấy mã mới</button>
     </section>
 
     <p v-if="phase === 'connected' && !canKeepScreenOn">Giữ màn hình sáng để không mất kết nối.</p>

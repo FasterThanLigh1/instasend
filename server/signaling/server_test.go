@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -265,7 +266,7 @@ func TestExpiredRoomIsClosed(t *testing.T) {
 
 func TestFullServerRefusesNewConnections(t *testing.T) {
 	server := NewServer("", time.Now)
-	server.connectionSlots = make(chan struct{}, 1)
+	server.maxConnections = 1
 	url := startServerWith(t, server)
 	first := connect(t, url)
 	first.createRoom()
@@ -280,4 +281,131 @@ func TestFullServerRefusesNewConnections(t *testing.T) {
 	}
 	first.send(offer())
 	first.expect(typeError)
+}
+
+func (client testClient) rejoin(created serverMessage) {
+	client.t.Helper()
+	client.send(clientMessage{Type: typeRejoinRoom, Token: created.Token})
+}
+
+// waitUntilHostIsAway waits for the server to notice the closed connection.
+func waitUntilHostIsAway(t *testing.T, server *Server) {
+	t.Helper()
+	deadline := time.Now().Add(testTimeout)
+	for time.Now().Before(deadline) {
+		server.mutex.Lock()
+		count := server.connectionCount
+		server.mutex.Unlock()
+		if count == 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the server did not notice the closed connection")
+}
+
+func TestHostRejoinsAfterGuestAsked(t *testing.T) {
+	server := NewServer("", time.Now)
+	url := startServerWith(t, server)
+	host := connect(t, url)
+	created := host.createRoom()
+	host.connection.CloseNow()
+	waitUntilHostIsAway(t, server)
+
+	guest := connect(t, url)
+	guest.join(created)
+	// Messages from one client are handled in order, so this reply proves the join was handled.
+	guest.send(offer())
+	guest.expect(typeError)
+
+	returned := connect(t, url)
+	returned.rejoin(created)
+	rejoined := returned.expect(typeRoomRejoined)
+	if rejoined.RoomID != created.RoomID || rejoined.Password != created.Password {
+		t.Fatalf("got %+v, want the original code", rejoined)
+	}
+	returned.expect(typeJoinRequested)
+	returned.send(clientMessage{Type: typeAcceptGuest})
+	guest.expect(typeJoinAccepted)
+	returned.send(offer())
+	guest.expect(typeSignal)
+}
+
+func TestNewConnectionReplacesOldOne(t *testing.T) {
+	url := startServer(t)
+	old := connect(t, url)
+	created := old.createRoom()
+
+	current := connect(t, url)
+	current.rejoin(created)
+	current.expect(typeRoomRejoined)
+	old.expect(typeReplaced)
+	old.expectClosed()
+
+	guest := connect(t, url)
+	guest.join(created)
+	current.expect(typeJoinRequested)
+}
+
+func TestRejoinWithWrongTokenIsRejected(t *testing.T) {
+	url := startServer(t)
+	created := connect(t, url).createRoom()
+	stranger := connect(t, url)
+	stranger.rejoin(serverMessage{Token: created.Password})
+	stranger.expect(typeRejoinRejected)
+	stranger.createRoom()
+}
+
+func TestLeaveRoomCancelsTheCode(t *testing.T) {
+	url := startServer(t)
+	host, guest := connect(t, url), connect(t, url)
+	created := host.createRoom()
+	guest.join(created)
+	host.expect(typeJoinRequested)
+
+	host.send(clientMessage{Type: typeLeaveRoom})
+	guest.expect(typePeerLeft)
+	guest.join(created)
+	if message := guest.expect(typeJoinRejected); message.Reason != reasonWrongCredentials {
+		t.Fatalf("got reason %s", message.Reason)
+	}
+}
+
+func TestWaitingGuestIsToldWhenAbsentHostExpires(t *testing.T) {
+	var offset atomic.Int64
+	server := NewServer("", func() time.Time { return time.Now().Add(time.Duration(offset.Load())) })
+	url := startServerWith(t, server)
+	host := connect(t, url)
+	created := host.createRoom()
+	host.connection.CloseNow()
+	waitUntilHostIsAway(t, server)
+
+	guest := connect(t, url)
+	guest.join(created)
+	// Messages from one client are handled in order, so this reply proves the join was handled.
+	guest.send(offer())
+	guest.expect(typeError)
+
+	offset.Store(int64(room.Lifetime))
+	server.closeExpiredRooms()
+	guest.expect(typePeerLeft)
+}
+
+func TestConnectionsAreLimitedPerIP(t *testing.T) {
+	server := NewServer(testIPHeader, time.Now)
+	for range maxConnectionsPerIP {
+		if !server.reserveConnection("192.0.2.1") {
+			t.Fatal("refused within the limit")
+		}
+	}
+	if server.reserveConnection("192.0.2.1") {
+		t.Fatal("allowed over the limit")
+	}
+	if !server.reserveConnection("192.0.2.2") {
+		t.Fatal("another IP was refused")
+	}
+	server.releaseConnection("192.0.2.1")
+	if !server.reserveConnection("192.0.2.1") {
+		t.Fatal("a closed connection still counts")
+	}
 }

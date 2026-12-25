@@ -19,7 +19,7 @@ const (
 
 func createRoom(t *testing.T, registry *Registry, host MemberID) Credentials {
 	t.Helper()
-	credentials, err := registry.Create(host)
+	credentials, _, err := registry.Create(host)
 	if err != nil {
 		t.Fatalf("create room: %v", err)
 	}
@@ -223,12 +223,108 @@ func TestRoomExpiresOnlyWithoutGuest(t *testing.T) {
 		t.Fatalf("closed too early: %v", hosts)
 	}
 	now = now.Add(time.Second)
-	if hosts := registry.CloseExpired(); len(hosts) != 1 || hosts[0] != carol {
+	if hosts := registry.CloseExpired(); len(hosts) != 1 || hosts[0].Host != carol {
 		t.Fatalf("got expired hosts %v, want only carol", hosts)
 	}
 	_, err := registry.Join(4, bobIP, carolCredentials)
 	expectError(t, err, ErrWrongCredentials)
 	if _, err := registry.Accept(alice); err != nil {
 		t.Fatalf("paired room was closed: %v", err)
+	}
+}
+
+func createRoomWithToken(t *testing.T, registry *Registry, host MemberID) (Credentials, string) {
+	t.Helper()
+	credentials, token, err := registry.Create(host)
+	if err != nil {
+		t.Fatalf("create room: %v", err)
+	}
+	return credentials, token
+}
+
+func TestHostRejoinsAndFindsWaitingGuest(t *testing.T) {
+	registry := NewRegistry(time.Now)
+	credentials, token := createRoomWithToken(t, registry, alice)
+
+	if _, hadPeer := registry.Disconnect(alice); hadPeer {
+		t.Fatal("nobody should be told when a host without a guest disconnects")
+	}
+	joinRoom(t, registry, bob, credentials)
+
+	result, err := registry.Rejoin(carol, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (RejoinResult{Host: alice, Credentials: credentials, GuestWaiting: true}); result != want {
+		t.Fatalf("got %+v, want %+v", result, want)
+	}
+	if guest, err := registry.Accept(alice); err != nil || guest != bob {
+		t.Fatalf("accept returned %v, %v", guest, err)
+	}
+}
+
+func TestRejoinIsRefused(t *testing.T) {
+	registry := NewRegistry(time.Now)
+	credentials, token := createRoomWithToken(t, registry, alice)
+
+	for _, wrongToken := range []string{"", "wrong", credentials.RoomID, credentials.Password} {
+		_, err := registry.Rejoin(carol, wrongToken)
+		expectError(t, err, ErrRoomNotFound)
+	}
+
+	joinRoom(t, registry, bob, credentials)
+	_, err := registry.Rejoin(bob, token)
+	expectError(t, err, ErrNotAllowed)
+
+	if _, err := registry.Accept(alice); err != nil {
+		t.Fatal(err)
+	}
+	_, err = registry.Rejoin(carol, token)
+	expectError(t, err, ErrRoomNotFound)
+}
+
+func TestLeavingHostClosesRoomForGood(t *testing.T) {
+	registry := NewRegistry(time.Now)
+	credentials, token := createRoomWithToken(t, registry, alice)
+	registry.Leave(alice)
+
+	_, err := registry.Rejoin(carol, token)
+	expectError(t, err, ErrRoomNotFound)
+	_, err = registry.Join(bob, bobIP, credentials)
+	expectError(t, err, ErrWrongCredentials)
+}
+
+func TestWaitingGuestKeepsRoomOnlyWhileHostIsPresent(t *testing.T) {
+	now := time.Now()
+	registry := NewRegistry(func() time.Time { return now })
+	credentials, token := createRoomWithToken(t, registry, alice)
+	joinRoom(t, registry, bob, credentials)
+
+	now = now.Add(Lifetime)
+	if expired := registry.CloseExpired(); len(expired) != 0 {
+		t.Fatalf("closed while the host can answer: %v", expired)
+	}
+	registry.Disconnect(alice)
+	expired := registry.CloseExpired()
+	if len(expired) != 1 || expired[0] != (ExpiredRoom{Host: alice, Guest: bob}) {
+		t.Fatalf("got %v", expired)
+	}
+	_, err := registry.Rejoin(carol, token)
+	expectError(t, err, ErrRoomNotFound)
+}
+
+func TestRejoinDoesNotExtendLifetime(t *testing.T) {
+	now := time.Now()
+	registry := NewRegistry(func() time.Time { return now })
+	_, token := createRoomWithToken(t, registry, alice)
+
+	now = now.Add(Lifetime - time.Second)
+	registry.Disconnect(alice)
+	if _, err := registry.Rejoin(carol, token); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if expired := registry.CloseExpired(); len(expired) != 1 {
+		t.Fatalf("got %v, want one expired room", expired)
 	}
 }
