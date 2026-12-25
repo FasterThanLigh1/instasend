@@ -20,5 +20,5 @@
 
 ## 4. Thử thật
 
-- [ ] 4.1 PO thử trên bản Render: iPhone hiện mã, chuyển sang app chat ít nhất 2 phút, MacBook nhập mã trong lúc đó, rồi quay lại iPhone và chấp nhận
-- [ ] 4.2 PO khóa màn hình iPhone khi đang hiện mã, mở lại sau 1 phút, mã vẫn như cũ
+- [x] 4.1 PO thử trên bản Render: iPhone hiện mã, chuyển sang app chat ít nhất 2 phút, MacBook nhập mã trong lúc đó, rồi quay lại iPhone và chấp nhận
+- [x] 4.2 PO khóa màn hình iPhone khi đang hiện mã, mở lại sau 1 phút, mã vẫn như cũ
