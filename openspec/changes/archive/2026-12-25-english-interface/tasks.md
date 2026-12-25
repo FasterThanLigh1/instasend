@@ -20,4 +20,4 @@
 
 ## 4. Thử thật
 
-- [ ] 4.1 PO thử trên bản Render: một máy tiếng Việt, một máy tiếng Anh, gửi file hai chiều, và đọc lại câu chữ tiếng Anh
+- [x] 4.1 PO thử trên bản Render: một máy tiếng Việt, một máy tiếng Anh, gửi file hai chiều, và đọc lại câu chữ tiếng Anh
