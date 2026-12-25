@@ -26,7 +26,7 @@
 
 ## 5. Deploy và thử thật
 
-- [ ] 5.1 PO tạo service trên Render từ repo GitHub
-- [ ] 5.2 Kiểm tra bản deploy: HTTPS, chuyển từ HTTP, WebSocket, và `CLIENT_IP_HEADER` không giả được
-- [ ] 5.3 PO thử MacBook với iPhone qua địa chỉ Render: gửi hai chiều với file giả, ghi lại hộp hỏi quyền nếu có
-- [ ] 5.4 PO để iPhone yên quá thời gian tự khóa trong lúc kết nối, màn hình vẫn sáng
+- [x] 5.1 PO tạo service trên Render từ repo GitHub
+- [x] 5.2 Kiểm tra bản deploy: HTTPS, chuyển từ HTTP, WebSocket, và `CLIENT_IP_HEADER` không giả được
+- [x] 5.3 PO thử MacBook với iPhone qua địa chỉ Render: gửi hai chiều với file giả, ghi lại hộp hỏi quyền nếu có
+- [x] 5.4 PO để iPhone yên quá thời gian tự khóa trong lúc kết nối, màn hình vẫn sáng
