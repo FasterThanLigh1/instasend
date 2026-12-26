@@ -3,11 +3,13 @@
 package room
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"sync"
 	"time"
 )
@@ -35,6 +37,7 @@ var (
 	ErrRoomFull         = errors.New("room already has a guest")
 	ErrAlreadyInRoom    = errors.New("member is already in a room")
 	ErrRoomNotFound     = errors.New("no room for this token")
+	ErrDeviceGone       = errors.New("no such device on this network")
 	ErrNotAllowed       = errors.New("action is not allowed right now")
 	ErrNoFreeID         = errors.New("no free room ID")
 )
@@ -50,9 +53,32 @@ type Credentials struct {
 	Password string
 }
 
+// Device is what other people see of a device. It is empty for a guest without a room of its own.
+type Device struct {
+	RoomID string
+	Type   string
+}
+
+// NearbyDevice is a device that others on its network can ask to connect to.
+type NearbyDevice struct {
+	Host   MemberID
+	Device Device
+}
+
+// NearbyList holds every device that can be asked on one network, oldest first.
+// A list with a higher revision is newer.
+type NearbyList struct {
+	Revision uint64
+	Devices  []NearbyDevice
+}
+
 // JoinResult tells who must be notified after a join attempt.
 type JoinResult struct {
-	Host MemberID
+	Host  MemberID
+	Guest Device
+	// AcceptedGuest is set when that guest was already asking for the room of whoever joins.
+	// Both people chose each other, so they are paired right away.
+	AcceptedGuest MemberID
 	// NewPassword is set when wrong attempts made the room change its password.
 	NewPassword string
 }
@@ -62,6 +88,7 @@ type RejoinResult struct {
 	Host         MemberID
 	Credentials  Credentials
 	GuestWaiting bool
+	Guest        Device
 }
 
 // ExpiredRoom tells who must be notified. Guest is 0 when nobody was waiting.
@@ -73,9 +100,12 @@ type ExpiredRoom struct {
 type room struct {
 	credentials       Credentials
 	token             string
+	network           string
+	deviceType        string
 	host              MemberID
 	hostAway          bool
 	guest             MemberID
+	guestDevice       Device
 	accepted          bool
 	createdAt         time.Time
 	wrongAttempts     int
@@ -88,23 +118,28 @@ type Registry struct {
 	roomsByID    map[string]*room
 	roomsByToken map[string]*room
 	roomByMember map[MemberID]*room
-	generateID   func() (string, error)
-	now          func() time.Time
+	// changedNetworks need a new nearby list.
+	changedNetworks map[string]bool
+	nearbyRevision  uint64
+	generateID      func() (string, error)
+	now             func() time.Time
 }
 
 // NewRegistry takes the clock, so tests can control expiry.
 func NewRegistry(now func() time.Time) *Registry {
 	return &Registry{
-		roomsByID:    make(map[string]*room),
-		roomsByToken: make(map[string]*room),
-		roomByMember: make(map[MemberID]*room),
-		generateID:   randomID,
-		now:          now,
+		roomsByID:       make(map[string]*room),
+		roomsByToken:    make(map[string]*room),
+		roomByMember:    make(map[MemberID]*room),
+		changedNetworks: make(map[string]bool),
+		generateID:      randomID,
+		now:             now,
 	}
 }
 
 // Create opens a room hosted by the member. The token lets only that host rejoin.
-func (registry *Registry) Create(host MemberID) (credentials Credentials, token string, err error) {
+// Devices with the same network can see each other.
+func (registry *Registry) Create(host MemberID, network, deviceType string) (credentials Credentials, token string, err error) {
 	password, err := randomPassword()
 	if err != nil {
 		return Credentials{}, "", err
@@ -123,6 +158,8 @@ func (registry *Registry) Create(host MemberID) (credentials Credentials, token 
 	created := &room{
 		credentials:       Credentials{RoomID: roomID, Password: password},
 		token:             rand.Text(),
+		network:           network,
+		deviceType:        deviceType,
 		host:              host,
 		createdAt:         registry.now(),
 		wrongAttemptsByIP: make(map[string]int),
@@ -130,13 +167,14 @@ func (registry *Registry) Create(host MemberID) (credentials Credentials, token 
 	registry.roomsByID[roomID] = created
 	registry.roomsByToken[created.token] = created
 	registry.roomByMember[host] = created
+	registry.markChanged(created)
 	return created.credentials, created.token, nil
 }
 
 // Rejoin gives a room back to its host, who keeps the original MemberID.
 // The caller is a new member without a room. The host may still look connected,
-// because a dead connection is not always noticed.
-func (registry *Registry) Rejoin(caller MemberID, token string) (RejoinResult, error) {
+// because a dead connection is not always noticed. A phone can come back on another network.
+func (registry *Registry) Rejoin(caller MemberID, network, token string) (RejoinResult, error) {
 	registry.mutex.Lock()
 	defer registry.mutex.Unlock()
 
@@ -147,11 +185,15 @@ func (registry *Registry) Rejoin(caller MemberID, token string) (RejoinResult, e
 	if hosted == nil || hosted.accepted {
 		return RejoinResult{}, ErrRoomNotFound
 	}
+	registry.markChanged(hosted)
 	hosted.hostAway = false
+	hosted.network = network
+	registry.markChanged(hosted)
 	return RejoinResult{
 		Host:         hosted.host,
 		Credentials:  hosted.credentials,
 		GuestWaiting: hosted.guest != noMember,
+		Guest:        hosted.guestDevice,
 	}, nil
 }
 
@@ -183,12 +225,85 @@ func (registry *Registry) Join(guest MemberID, guestIP string, credentials Crede
 		return JoinResult{}, ErrRoomFull
 	}
 
+	return registry.enter(guest, ownRoom, target), nil
+}
+
+// JoinNearby asks to enter the room of a device on the same network, without a password.
+// The guest's own room tells which network and device it is.
+func (registry *Registry) JoinNearby(guest MemberID, roomID string) (JoinResult, error) {
+	registry.mutex.Lock()
+	defer registry.mutex.Unlock()
+
+	ownRoom := registry.roomByMember[guest]
+	if ownRoom == nil || ownRoom.host != guest || ownRoom.accepted {
+		return JoinResult{}, ErrNotAllowed
+	}
+	if ownRoom.guest != noMember {
+		if ownRoom.guestDevice.RoomID != roomID {
+			return JoinResult{}, ErrNotAllowed
+		}
+		ownRoom.accepted = true
+		return JoinResult{Host: guest, Guest: ownRoom.guestDevice, AcceptedGuest: ownRoom.guest}, nil
+	}
+	target := registry.roomsByID[roomID]
+	// One error for all of these, so nobody learns about devices on other networks.
+	if target == nil || target == ownRoom || target.network != ownRoom.network || target.hostAway {
+		return JoinResult{}, ErrDeviceGone
+	}
+	if target.guest != noMember {
+		return JoinResult{}, ErrRoomFull
+	}
+	return registry.enter(guest, ownRoom, target), nil
+}
+
+// enter makes the guest wait in the target room. ownRoom is nil when the guest has none.
+func (registry *Registry) enter(guest MemberID, ownRoom, target *room) JoinResult {
 	if ownRoom != nil {
+		target.guestDevice = ownRoom.device()
 		registry.close(ownRoom)
 	}
 	target.guest = guest
 	registry.roomByMember[guest] = target
-	return JoinResult{Host: target.host}, nil
+	registry.markChanged(target)
+	return JoinResult{Host: target.host, Guest: target.guestDevice}
+}
+
+// TakeNearbyLists returns the new list of every network that changed since the last call.
+func (registry *Registry) TakeNearbyLists() []NearbyList {
+	registry.mutex.Lock()
+	defer registry.mutex.Unlock()
+
+	var lists []NearbyList
+	for network := range registry.changedNetworks {
+		registry.nearbyRevision++
+		lists = append(lists, NearbyList{Revision: registry.nearbyRevision, Devices: registry.nearbyDevices(network)})
+	}
+	clear(registry.changedNetworks)
+	return lists
+}
+
+func (registry *Registry) nearbyDevices(network string) []NearbyDevice {
+	var available []*room
+	for _, open := range registry.roomsByID {
+		if open.network == network && !open.hostAway && open.guest == noMember {
+			available = append(available, open)
+		}
+	}
+	slices.SortFunc(available, func(first, second *room) int {
+		return cmp.Or(
+			first.createdAt.Compare(second.createdAt),
+			cmp.Compare(first.credentials.RoomID, second.credentials.RoomID),
+		)
+	})
+	devices := make([]NearbyDevice, len(available))
+	for position, open := range available {
+		devices[position] = NearbyDevice{Host: open.host, Device: open.device()}
+	}
+	return devices
+}
+
+func (registry *Registry) markChanged(changed *room) {
+	registry.changedNetworks[changed.network] = true
 }
 
 // CloseExpired closes old rooms without an accepted guest.
@@ -232,8 +347,7 @@ func (registry *Registry) Reject(host MemberID) (MemberID, error) {
 		return noMember, err
 	}
 	rejected := hosted.guest
-	hosted.guest = noMember
-	delete(registry.roomByMember, rejected)
+	registry.removeGuest(hosted)
 	return rejected, nil
 }
 
@@ -258,6 +372,7 @@ func (registry *Registry) Disconnect(member MemberID) (peer MemberID, hadPeer bo
 	current := registry.roomByMember[member]
 	if current != nil && current.host == member && !current.accepted {
 		current.hostAway = true
+		registry.markChanged(current)
 		return noMember, false
 	}
 	return registry.leave(member)
@@ -279,8 +394,7 @@ func (registry *Registry) leave(member MemberID) (peer MemberID, hadPeer bool) {
 	peer = current.other(member)
 
 	if member == current.guest && !current.accepted {
-		current.guest = noMember
-		delete(registry.roomByMember, member)
+		registry.removeGuest(current)
 	} else {
 		registry.close(current)
 	}
@@ -295,7 +409,15 @@ func (registry *Registry) roomAwaitingAnswer(host MemberID) (*room, error) {
 	return hosted, nil
 }
 
+func (registry *Registry) removeGuest(current *room) {
+	delete(registry.roomByMember, current.guest)
+	current.guest = noMember
+	current.guestDevice = Device{}
+	registry.markChanged(current)
+}
+
 func (registry *Registry) close(closing *room) {
+	registry.markChanged(closing)
 	delete(registry.roomsByID, closing.credentials.RoomID)
 	delete(registry.roomsByToken, closing.token)
 	delete(registry.roomByMember, closing.host)
@@ -330,6 +452,10 @@ func (current *room) recordWrongAttempt(guestIP string) (newPassword string, err
 	current.credentials.Password = newPassword
 	current.wrongAttempts = 0
 	return newPassword, nil
+}
+
+func (current *room) device() Device {
+	return Device{RoomID: current.credentials.RoomID, Type: current.deviceType}
 }
 
 func (current *room) other(member MemberID) MemberID {

@@ -10,7 +10,7 @@ web
 
 Everyone at one company, with mixed technical skill. It must work for the least technical person.
 
-The main situation is two colleagues, each on their own phone or computer, who need to pass a file from one to the other now. One shows a code, the other enters it. One person moving a file between their own devices is also supported, but comes second.
+The main situation is two colleagues, each on their own phone or computer, who need to pass a file from one to the other now. Each sees the other's device in a list, one taps it and the other accepts. One person moving a file between their own devices is also supported, but comes second.
 
 ## Product Purpose
 
@@ -33,7 +33,8 @@ Files go directly from one device to the other and are never stored on a server.
 ## Capabilities and Constraints
 
 **Works today**
-- Every page shows a 6-digit ID, a 6-character password and a QR code. The other device enters the code or scans it with the phone's Camera app, and the first device must accept.
+- Every page lists the other devices with Instasend open on the same network, by device type and ID. Tapping one asks to connect, and that device must accept. If both people tap each other, they connect right away.
+- Every page shows a 6-digit ID, a 6-character password and a QR code. When the list does not show a device, the other one enters the code or scans it with the phone's Camera app, and the first device must accept.
 - Either device sends one file at a time in each direction. The receiver accepts each file first.
 - The receiver holds at most 100 MB, including files not yet marked as saved.
 - Received files stay on the page until the user marks them as saved, because the browser cannot report when saving finishes.
@@ -42,10 +43,12 @@ Files go directly from one device to the other and are never stored on a server.
 - The interface is in Vietnamese and English. It follows the browser's language until the person switches it, and each device has its own language.
 
 **Decided, not built yet**
+- Next: a device stays in the list for as long as its page is open. Today it leaves when its code expires after 10 minutes.
 - Planned: choosing several files at once.
 
 **Not in the product**
 - Accounts, history, server storage, native apps, text or clipboard sharing.
+- Names for devices. People compare the device type and ID.
 - Different subnets, VPN and 4G are postponed.
 
 **Undecided**

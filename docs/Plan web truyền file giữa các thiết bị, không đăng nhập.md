@@ -4,9 +4,9 @@ Plan kỹ thuật · 24/12/2026
 
 ## Mục tiêu và phạm vi
 
-Tool nội bộ công ty, chỉ làm một việc: truyền file giữa hai máy, chủ yếu là report và danh bạ, hiếm khi quá 50 MB. Mở web trên máy A là có ngay ID và password. Máy B nhập vào (hoặc quét QR), kết nối, rồi gửi file qua lại.
+Tool nội bộ công ty, chỉ làm một việc: truyền file giữa hai máy, chủ yếu là report và danh bạ, hiếm khi quá 50 MB. Mở web trên máy A là có ngay ID và password. Máy B chạm vào máy A trong danh sách thiết bị ở gần (hoặc quét QR, nhập mã), kết nối, rồi gửi file qua lại.
 
-- **Có:** gửi hai chiều, nhiều file (gửi lần lượt), tổng tối đa 100 MB mỗi lượt gửi, thanh tiến độ, QR, chạy trên Safari iOS và Chrome Android/desktop, hai máy cùng một Wi-Fi.
+- **Có:** gửi hai chiều, nhiều file (gửi lần lượt), tổng tối đa 100 MB mỗi lượt gửi, thanh tiến độ, danh sách thiết bị ở gần, QR, chạy trên Safari iOS và Chrome Android/desktop, hai máy cùng một Wi-Fi.
 - **Không có:** lưu file trên server, lịch sử, tài khoản, app native, resume file, gửi text/clipboard, PWA, PAKE. Khác subnet, VPN và 4G để sau.
 
 **Thành công của bản đầu:** hai máy gửi được file cho nhau, cả hai chiều, qua cùng Wi-Fi ở nhà.
@@ -32,8 +32,8 @@ Máy A  <=========== WebRTC: trực tiếp ===========>  Máy B
 ```
 
 1. A mở web, server cấp room ID 6 số, password ngẫu nhiên và token vào lại room, giữ trong RAM.
-2. B nhập ID + password, hoặc quét QR.
-3. Server kiểm tra, A bấm chấp nhận.
+2. B chạm vào A trong danh sách các máy có cùng IP công cộng, hoặc quét QR, hoặc nhập ID + password.
+3. Server kiểm tra, A thấy loại máy và ID của B rồi bấm chấp nhận. Nếu hai người chạm vào nhau thì không cần bấm.
 4. Server chuyển offer, answer và ICE candidate.
 5. Hai máy mở DataChannel và gửi file.
 
@@ -74,7 +74,7 @@ File đi thẳng giữa hai máy nên không tốn phí relay.
 
 1. **Prototype:** signaling Go, chunk, backpressure, gửi từng file giữa hai máy thật trong cùng Wi-Fi ở nhà, thử cả file 100 MB trên iPhone thật.
 2. **Chạy thật:** HTTPS trên Render, chống dò mã, rate limit, mã hết hạn, giữ màn hình sáng, thử iPhone, Android và laptop trong cùng Wi-Fi.
-3. **Dễ dùng cho hai người:** vào lại room, rồi QR, rồi giao diện tiếng Việt và tiếng Anh.
+3. **Dễ dùng cho hai người:** vào lại room, rồi QR, rồi giao diện tiếng Việt và tiếng Anh, rồi danh sách thiết bị ở gần. Bước kế tiếp là giữ máy trong danh sách khi trang còn mở. Đặt tên máy và tăng giới hạn cho văn phòng đông người để sau, khi cần.
 4. **Hoàn thiện:** chọn nhiều file một lần và thử tổng 100 MB trên máy thật, giao diện mobile, báo lỗi dễ hiểu khi hai máy không nối thẳng được.
 5. **Triển khai nội bộ:** chọn gói Render trả phí hoặc server công ty.
 

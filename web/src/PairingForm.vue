@@ -6,19 +6,24 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import NearbyDevices from "./NearbyDevices.vue";
 import QrCode from "./QrCode.vue";
 import { createCodeLink } from "./codeLink";
+import { formatRoomId } from "./roomId";
+import type { Device } from "./signaling";
 import { texts } from "./texts";
 
 const props = defineProps<{
   roomId: string;
   password: string;
   notice: string;
+  nearbyDevices: Device[];
+  nearbyError: string;
   reconnecting: boolean;
   error: string;
   codeIsWrong: boolean;
 }>();
-const emit = defineEmits<{ join: [roomId: string, password: string]; newCode: [] }>();
+const emit = defineEmits<{ join: [roomId: string, password: string]; joinNearby: [device: Device]; newCode: [] }>();
 const typedRoomId = defineModel<string>("typedRoomId", { required: true });
 const typedPassword = defineModel<string>("typedPassword", { required: true });
 
@@ -46,7 +51,7 @@ function submit() {
       <dl class="grid w-full grid-cols-2 gap-4 text-center">
         <div>
           <dt class="text-muted-foreground">{{ texts.id }}</dt>
-          <dd class="font-mono text-2xl font-semibold tracking-wider select-all">{{ roomId }}</dd>
+          <dd class="font-mono text-2xl font-semibold tracking-wider select-all">{{ formatRoomId(roomId) }}</dd>
         </div>
         <div>
           <dt class="text-muted-foreground">{{ texts.password }}</dt>
@@ -63,41 +68,49 @@ function submit() {
       </Button>
     </section>
 
-    <section class="p-6" aria-labelledby="join-title">
-      <h2 id="join-title" class="mb-5 text-lg font-semibold">{{ texts.enterOtherCode }}</h2>
-      <form class="grid gap-5" @submit.prevent="submit">
-        <div class="grid gap-2">
-          <Label for="other-id" class="text-base">{{ texts.id }}</Label>
-          <Input
-            id="other-id"
-            v-model="typedRoomId"
-            inputmode="numeric"
-            autocomplete="off"
-            required
-            :aria-invalid="codeIsWrong"
-            :aria-describedby="error ? 'join-error' : undefined"
-          />
-        </div>
-        <div class="grid gap-2">
-          <Label for="other-password" class="text-base">{{ texts.password }}</Label>
-          <Input
-            id="other-password"
-            v-model="typedPassword"
-            autocomplete="off"
-            autocapitalize="characters"
-            autocorrect="off"
-            spellcheck="false"
-            required
-            :aria-invalid="codeIsWrong"
-            :aria-describedby="error ? 'join-error' : undefined"
-          />
-        </div>
-        <Alert v-if="error" id="join-error" ref="error-message" variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{{ error }}</AlertDescription>
-        </Alert>
-        <Button type="submit" :disabled="reconnecting">{{ texts.connect }}</Button>
-      </form>
-    </section>
+    <div class="grid content-start divide-y">
+      <NearbyDevices
+        :devices="nearbyDevices"
+        :reconnecting="reconnecting"
+        :error="nearbyError"
+        @choose="(device) => emit('joinNearby', device)"
+      />
+      <section class="p-6" aria-labelledby="join-title">
+        <h2 id="join-title" class="mb-5 text-lg font-semibold">{{ texts.enterOtherCode }}</h2>
+        <form class="grid gap-5" @submit.prevent="submit">
+          <div class="grid gap-2">
+            <Label for="other-id" class="text-base">{{ texts.id }}</Label>
+            <Input
+              id="other-id"
+              v-model="typedRoomId"
+              inputmode="numeric"
+              autocomplete="off"
+              required
+              :aria-invalid="codeIsWrong"
+              :aria-describedby="error ? 'join-error' : undefined"
+            />
+          </div>
+          <div class="grid gap-2">
+            <Label for="other-password" class="text-base">{{ texts.password }}</Label>
+            <Input
+              id="other-password"
+              v-model="typedPassword"
+              autocomplete="off"
+              autocapitalize="characters"
+              autocorrect="off"
+              spellcheck="false"
+              required
+              :aria-invalid="codeIsWrong"
+              :aria-describedby="error ? 'join-error' : undefined"
+            />
+          </div>
+          <Alert v-if="error" id="join-error" ref="error-message" variant="destructive">
+            <CircleAlert />
+            <AlertDescription>{{ error }}</AlertDescription>
+          </Alert>
+          <Button type="submit" :disabled="reconnecting">{{ texts.connect }}</Button>
+        </form>
+      </section>
+    </div>
   </Card>
 </template>

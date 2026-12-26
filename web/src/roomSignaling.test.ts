@@ -19,7 +19,7 @@ let onReconnecting: ReturnType<typeof vi.fn<() => void>>;
 let onLost: ReturnType<typeof vi.fn<() => void>>;
 
 function start(): RoomSignaling {
-  return new RoomSignaling({ onMessage: (message) => messages.push(message), onReconnecting, onLost }, (events) => {
+  return new RoomSignaling("mac", { onMessage: (message) => messages.push(message), onReconnecting, onLost }, (events) => {
     const connection: FakeConnection = { events, sent: [], closed: false };
     connections.push(connection);
     return { send: (message) => connection.sent.push(message), close: () => (connection.closed = true) };
@@ -136,7 +136,7 @@ it("asks for a new room when the old one is gone", () => {
   start();
   latest().events.onOpen();
   latest().events.onMessage({ type: "rejoinRejected" });
-  expect(latest().sent.at(-1)).toEqual({ type: "createRoom" });
+  expect(latest().sent.at(-1)).toEqual({ type: "createRoom", deviceType: "mac" });
   expect(messages.at(-1)).toEqual({ type: "rejoinRejected" });
   expect(savedRoom.load()).toBeNull();
 });

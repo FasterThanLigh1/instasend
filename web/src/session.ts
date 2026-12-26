@@ -1,6 +1,7 @@
+import type { DeviceType } from "./deviceType";
 import { PeerConnection, type PeerRole } from "./peer";
 import { RoomSignaling } from "./roomSignaling";
-import type { JoinRejectedReason, ServerErrorCode, ServerMessage } from "./signaling";
+import type { Device, JoinRejectedReason, ServerErrorCode, ServerMessage } from "./signaling";
 import type { ReceivedFiles } from "./transfer/receivedFiles";
 import { FileReceiver, type IncomingFile } from "./transfer/receiver";
 import { FileSender, type OutgoingFile } from "./transfer/sender";
@@ -20,7 +21,9 @@ export interface SessionEvents {
   onCodeLost(): void;
   onReconnecting(): void;
   onPasswordChanged(password: string): void;
-  onJoinRequested(): void;
+  onNearbyChange(devices: Device[]): void;
+  /** The guest is null when nothing is known about it. */
+  onJoinRequested(guest: Device | null): void;
   onJoinRequestCancelled(): void;
   onJoinRejected(reason: JoinRejectedReason): void;
   onConnecting(): void;
@@ -39,14 +42,18 @@ export class Session {
   private sender: FileSender | null = null;
   private receiver: FileReceiver | null = null;
   private waitingForHost = false;
+  private guestIsAsking = false;
+  /** Lists can arrive out of order. Older ones are ignored. */
+  private nearbyRevision = 0;
   private connected = false;
   private ended = false;
 
   constructor(
+    deviceType: DeviceType,
     private readonly receivedFiles: ReceivedFiles,
     private readonly events: SessionEvents,
   ) {
-    this.signaling = new RoomSignaling({
+    this.signaling = new RoomSignaling(deviceType, {
       onMessage: (message) => this.handleMessage(message),
       onReconnecting: () => this.events.onReconnecting(),
       onLost: () => this.handleSignalingLost("serverUnreachable"),
@@ -54,18 +61,22 @@ export class Session {
   }
 
   join(roomId: string, password: string): void {
-    this.waitingForHost = true;
-    this.signaling.releaseRoom();
+    this.startWaiting();
     this.signaling.send({ type: "joinRoom", roomId, password });
   }
 
+  joinNearby(roomId: string): void {
+    this.startWaiting();
+    this.signaling.send({ type: "joinNearby", roomId });
+  }
+
   acceptGuest(): void {
-    this.signaling.releaseRoom();
     this.signaling.send({ type: "acceptGuest" });
-    void this.connectPeer("host").start();
+    this.connectToGuest();
   }
 
   rejectGuest(): void {
+    this.guestIsAsking = false;
     this.signaling.send({ type: "rejectGuest" });
   }
 
@@ -98,6 +109,8 @@ export class Session {
     switch (message.type) {
       case "roomCreated":
       case "roomRejoined":
+        // The server may have restarted, and then it counts from the start again.
+        this.nearbyRevision = 0;
         this.events.onRoomReady(message.roomId, message.password);
         break;
       case "rejoinRejected":
@@ -106,13 +119,22 @@ export class Session {
       case "replaced":
         this.end("openInOtherTab");
         break;
+      case "nearbyDevices":
+        if (message.revision < this.nearbyRevision) return;
+        this.nearbyRevision = message.revision;
+        this.events.onNearbyChange(message.devices);
+        break;
       case "joinRequested":
-        this.events.onJoinRequested();
+        this.handleJoinRequested(message.guest ?? null);
+        break;
+      case "guestAccepted":
+        // The person may have pressed Accept just before.
+        if (!this.peer) this.connectToGuest();
         break;
       case "joinRejected":
         // A declined guest already lost its own room, the others still have it.
-        if (message.reason !== "declined") this.signaling.keepRoom();
-        this.waitingForHost = false;
+        if (message.reason === "declined") this.waitingForHost = false;
+        else this.stopWaiting();
         this.events.onJoinRejected(message.reason);
         break;
       case "joinAccepted":
@@ -131,16 +153,45 @@ export class Session {
         this.end("roomExpired");
         break;
       case "error":
-        if (this.waitingForHost) this.signaling.keepRoom();
-        this.waitingForHost = false;
+        this.stopWaiting();
+        // This device asked another one just as a guest asked. The request on screen explains it.
+        if (message.code === "notAllowed" && this.guestIsAsking) return;
         if (!this.connected) this.events.onError(message.code);
         break;
     }
   }
 
+  private startWaiting(): void {
+    this.waitingForHost = true;
+    this.signaling.releaseRoom();
+  }
+
+  /** The other device cannot be joined, so this device keeps its own code. */
+  private stopWaiting(): void {
+    if (this.waitingForHost) this.signaling.keepRoom();
+    this.waitingForHost = false;
+  }
+
+  private handleJoinRequested(guest: Device | null): void {
+    // The request can arrive after both devices chose each other and started connecting.
+    if (this.peer) return;
+    // The server refuses to let this device join another one while a guest is asking.
+    this.stopWaiting();
+    this.guestIsAsking = true;
+    this.events.onJoinRequested(guest);
+  }
+
+  private connectToGuest(): void {
+    this.waitingForHost = false;
+    this.guestIsAsking = false;
+    this.signaling.releaseRoom();
+    void this.connectPeer("host").start();
+  }
+
   private handlePeerLeft(): void {
     // A guest who leaves before being accepted does not end the host's session.
     if (this.peer === null && !this.waitingForHost) {
+      this.guestIsAsking = false;
       this.events.onJoinRequestCancelled();
       return;
     }

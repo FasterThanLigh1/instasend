@@ -1,6 +1,6 @@
 # Project Rules
 
-Instasend is an internal company web app that does one thing: send files between devices without an account. Device A shows an ID and password, device B enters them or scans a QR code, and files go over WebRTC.
+Instasend is an internal company web app that does one thing: send files between devices without an account. Device B picks device A from a list of nearby devices, scans its QR code or enters its ID and password. Device A accepts, and files go over WebRTC.
 
 - `/server`: Go signaling server over WebSocket. It embeds the built frontend with `go:embed`.
 - `/web`: Vue 3, TypeScript, Vite and Tailwind. `web/src/components/ui` holds shadcn-vue components, edited to fit this app.

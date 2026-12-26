@@ -1,3 +1,4 @@
+import type { DeviceType } from "./deviceType";
 import { savedRoom, type HostedRoom } from "./savedRoom";
 import { SignalingClient, type ClientMessage, type ServerMessage, type SignalingEvents } from "./signaling";
 
@@ -29,6 +30,7 @@ export class RoomSignaling {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
+    private readonly deviceType: DeviceType,
     private readonly events: RoomSignalingEvents,
     private readonly connect: (events: SignalingEvents) => Connection = (events) => new SignalingClient(events),
   ) {
@@ -75,7 +77,7 @@ export class RoomSignaling {
     const token = this.holdsRoom ? this.room?.token : undefined;
     this.rejoining = token !== undefined;
     const connection = this.connect({
-      onOpen: () => connection.send(token === undefined ? { type: "createRoom" } : { type: "rejoinRoom", token }),
+      onOpen: () => connection.send(token === undefined ? this.createRoomMessage() : { type: "rejoinRoom", token }),
       onMessage: (message) => {
         if (this.connection === connection) this.handleMessage(message);
       },
@@ -84,6 +86,10 @@ export class RoomSignaling {
       },
     });
     this.connection = connection;
+  }
+
+  private createRoomMessage(): ClientMessage {
+    return { type: "createRoom", deviceType: this.deviceType };
   }
 
   private handleMessage(message: ServerMessage): void {
@@ -101,7 +107,7 @@ export class RoomSignaling {
       case "rejoinRejected":
         this.rejoining = false;
         this.releaseRoom();
-        this.send({ type: "createRoom" });
+        this.send(this.createRoomMessage());
         break;
       case "replaced":
       case "roomExpired":

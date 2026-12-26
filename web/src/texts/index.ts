@@ -1,5 +1,8 @@
 import { computed } from "vue";
+import type { DeviceType } from "../deviceType";
 import { language, type Language } from "../language";
+import { formatRoomId } from "../roomId";
+import type { Device } from "../signaling";
 import type { IncomingFile } from "../transfer/receiver";
 import type { OutgoingFile } from "../transfer/sender";
 import { english } from "./english";
@@ -18,6 +21,15 @@ export const texts = computed(() => TEXTS[language.value]);
 export function describeProblem(problem: Problem): string {
   // A page that is older than the server may not know its newest codes.
   return texts.value.problems[problem] ?? texts.value.problems.serverError;
+}
+
+export function describeDeviceType(deviceType: DeviceType): string {
+  return texts.value.deviceTypes[deviceType] ?? texts.value.deviceTypes.other;
+}
+
+/** For example "iPhone · 731 204", so two people can compare their screens. */
+export function describeDevice(device: Device): string {
+  return `${describeDeviceType(device.deviceType)} · ${formatRoomId(device.roomId)}`;
 }
 
 export function describeOutgoing(outgoing: OutgoingFile): string {

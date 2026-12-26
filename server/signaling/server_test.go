@@ -66,16 +66,26 @@ func (client testClient) send(message any) {
 	}
 }
 
+// expect returns the next message. It skips nearby lists, which can arrive at any time.
 func (client testClient) expect(messageType string) serverMessage {
+	client.t.Helper()
+	message := client.read(messageType)
+	for message.Type == typeNearbyDevices && messageType != typeNearbyDevices {
+		message = client.read(messageType)
+	}
+	if message.Type != messageType {
+		client.t.Fatalf("got %+v, want type %s", message, messageType)
+	}
+	return message
+}
+
+func (client testClient) read(expectedType string) serverMessage {
 	client.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 	var message serverMessage
 	if err := wsjson.Read(ctx, client.connection, &message); err != nil {
-		client.t.Fatalf("waiting for %s: %v", messageType, err)
-	}
-	if message.Type != messageType {
-		client.t.Fatalf("got %+v, want type %s", message, messageType)
+		client.t.Fatalf("waiting for %s: %v", expectedType, err)
 	}
 	return message
 }
@@ -144,12 +154,14 @@ func TestJoinRejections(t *testing.T) {
 
 func TestInvalidMessageOnlyAffectsItsSender(t *testing.T) {
 	invalidMessages := map[string]any{
-		"unknown type":       map[string]string{"type": "unknown"},
-		"wrong field type":   map[string]any{"type": typeJoinRoom, "roomId": 1},
-		"missing password":   map[string]string{"type": typeJoinRoom, "roomId": "123456"},
-		"empty signal":       map[string]string{"type": typeSignal},
-		"not a JSON object":  "text",
-		"invalid offer type": map[string]any{"type": typeSignal, "description": map[string]string{"type": "x", "sdp": "x"}},
+		"unknown type":        map[string]string{"type": "unknown"},
+		"wrong field type":    map[string]any{"type": typeJoinRoom, "roomId": 1},
+		"missing password":    map[string]string{"type": typeJoinRoom, "roomId": "123456"},
+		"unknown device type": map[string]string{"type": typeCreateRoom, "deviceType": "<b>mac</b>"},
+		"missing device":      map[string]string{"type": typeJoinNearby},
+		"empty signal":        map[string]string{"type": typeSignal},
+		"not a JSON object":   "text",
+		"invalid offer type":  map[string]any{"type": typeSignal, "description": map[string]string{"type": "x", "sdp": "x"}},
 	}
 	for name, invalid := range invalidMessages {
 		t.Run(name, func(t *testing.T) {
@@ -183,7 +195,11 @@ func (client testClient) expectClosed() {
 	client.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
-	if _, _, err := client.connection.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
+	var err error
+	for err == nil {
+		_, _, err = client.connection.Read(ctx)
+	}
+	if websocket.CloseStatus(err) != websocket.StatusNormalClosure {
 		client.t.Fatalf("connection was not closed normally: %v", err)
 	}
 }

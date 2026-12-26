@@ -1,19 +1,28 @@
 /** Every signaling message. The types match server/signaling/messages.go. */
 
+import type { DeviceType } from "./deviceType";
+
+/** What other people see of a device. */
+export interface Device {
+  roomId: string;
+  deviceType: DeviceType;
+}
+
 export type SessionSignal =
   | { description: RTCSessionDescriptionInit }
   | { candidate: RTCIceCandidateInit };
 
 export type ClientMessage =
-  | { type: "createRoom" }
+  | { type: "createRoom"; deviceType: DeviceType }
   | { type: "rejoinRoom"; token: string }
   | { type: "leaveRoom" }
   | { type: "joinRoom"; roomId: string; password: string }
+  | { type: "joinNearby"; roomId: string }
   | { type: "acceptGuest" }
   | { type: "rejectGuest" }
   | ({ type: "signal" } & SessionSignal);
 
-export type JoinRejectedReason = "wrongCredentials" | "blocked" | "roomFull" | "declined";
+export type JoinRejectedReason = "wrongCredentials" | "blocked" | "roomFull" | "declined" | "deviceGone";
 
 /** Matches the error codes in server/signaling/messages.go. */
 export type ServerErrorCode = "invalidMessage" | "notAllowed" | "rateLimited" | "serverError";
@@ -23,7 +32,11 @@ export type ServerMessage =
   | { type: "roomRejoined"; roomId: string; password: string }
   | { type: "rejoinRejected" }
   | { type: "replaced" }
-  | { type: "joinRequested" }
+  | { type: "nearbyDevices"; revision: number; devices: Device[] }
+  /** The guest is unknown when it asked before it had a code of its own. */
+  | { type: "joinRequested"; guest?: Device }
+  /** Both devices chose each other, so this one no longer has to accept. */
+  | { type: "guestAccepted" }
   | { type: "joinAccepted" }
   | { type: "joinRejected"; reason: JoinRejectedReason }
   | ({ type: "signal" } & SessionSignal)

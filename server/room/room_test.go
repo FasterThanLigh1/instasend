@@ -15,11 +15,14 @@ const (
 
 	bobIP   = "192.0.2.2"
 	carolIP = "192.0.2.3"
+
+	office = "office"
+	home   = "home"
 )
 
 func createRoom(t *testing.T, registry *Registry, host MemberID) Credentials {
 	t.Helper()
-	credentials, _, err := registry.Create(host)
+	credentials, _, err := registry.Create(host, office, "mac")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
 	}
@@ -235,7 +238,7 @@ func TestRoomExpiresOnlyWithoutGuest(t *testing.T) {
 
 func createRoomWithToken(t *testing.T, registry *Registry, host MemberID) (Credentials, string) {
 	t.Helper()
-	credentials, token, err := registry.Create(host)
+	credentials, token, err := registry.Create(host, office, "mac")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
 	}
@@ -251,7 +254,7 @@ func TestHostRejoinsAndFindsWaitingGuest(t *testing.T) {
 	}
 	joinRoom(t, registry, bob, credentials)
 
-	result, err := registry.Rejoin(carol, token)
+	result, err := registry.Rejoin(carol, office, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,18 +271,18 @@ func TestRejoinIsRefused(t *testing.T) {
 	credentials, token := createRoomWithToken(t, registry, alice)
 
 	for _, wrongToken := range []string{"", "wrong", credentials.RoomID, credentials.Password} {
-		_, err := registry.Rejoin(carol, wrongToken)
+		_, err := registry.Rejoin(carol, office, wrongToken)
 		expectError(t, err, ErrRoomNotFound)
 	}
 
 	joinRoom(t, registry, bob, credentials)
-	_, err := registry.Rejoin(bob, token)
+	_, err := registry.Rejoin(bob, office, token)
 	expectError(t, err, ErrNotAllowed)
 
 	if _, err := registry.Accept(alice); err != nil {
 		t.Fatal(err)
 	}
-	_, err = registry.Rejoin(carol, token)
+	_, err = registry.Rejoin(carol, office, token)
 	expectError(t, err, ErrRoomNotFound)
 }
 
@@ -288,7 +291,7 @@ func TestLeavingHostClosesRoomForGood(t *testing.T) {
 	credentials, token := createRoomWithToken(t, registry, alice)
 	registry.Leave(alice)
 
-	_, err := registry.Rejoin(carol, token)
+	_, err := registry.Rejoin(carol, office, token)
 	expectError(t, err, ErrRoomNotFound)
 	_, err = registry.Join(bob, bobIP, credentials)
 	expectError(t, err, ErrWrongCredentials)
@@ -309,7 +312,7 @@ func TestWaitingGuestKeepsRoomOnlyWhileHostIsPresent(t *testing.T) {
 	if len(expired) != 1 || expired[0] != (ExpiredRoom{Host: alice, Guest: bob}) {
 		t.Fatalf("got %v", expired)
 	}
-	_, err := registry.Rejoin(carol, token)
+	_, err := registry.Rejoin(carol, office, token)
 	expectError(t, err, ErrRoomNotFound)
 }
 
@@ -320,7 +323,7 @@ func TestRejoinDoesNotExtendLifetime(t *testing.T) {
 
 	now = now.Add(Lifetime - time.Second)
 	registry.Disconnect(alice)
-	if _, err := registry.Rejoin(carol, token); err != nil {
+	if _, err := registry.Rejoin(carol, office, token); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Second)

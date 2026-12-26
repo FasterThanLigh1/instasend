@@ -2,8 +2,10 @@
 package signaling
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -80,6 +82,7 @@ func (server *Server) closeExpiredRooms() {
 		go server.expire(expired.Host)
 		go server.send(expired.Guest, serverMessage{Type: typePeerLeft})
 	}
+	server.sendNearbyLists()
 }
 
 func (server *Server) expire(host room.MemberID) {
@@ -105,7 +108,11 @@ func (server *Server) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 	defer connection.CloseNow()
 	connection.SetReadLimit(maxMessageBytes)
 
-	sender := &client{member: server.register(connection), ip: ip}
+	sender := &client{member: server.register(connection), ip: ip, network: clientNetwork(request, server.clientIPHeader)}
+	if sender.network == "" {
+		// A network of its own: this device sees nobody, and nobody sees it.
+		sender.network = fmt.Sprintf("unknown-%d", sender.member)
+	}
 	defer server.disconnect(sender, connection)
 
 	server.readMessages(request.Context(), sender, connection)
@@ -126,15 +133,18 @@ func (server *Server) readMessages(ctx context.Context, sender *client, connecti
 		if err := server.handle(sender, connection, message); err != nil {
 			server.sendError(sender.member, err)
 		}
+		server.sendNearbyLists()
 	}
 }
 
 func (server *Server) handle(sender *client, connection *websocket.Conn, message clientMessage) error {
 	switch message.Type {
 	case typeCreateRoom:
-		return server.createRoom(sender)
+		return server.createRoom(sender, cmp.Or(message.DeviceType, deviceTypeOther))
 	case typeJoinRoom:
 		return server.joinRoom(sender, room.Credentials{RoomID: message.RoomID, Password: message.Password})
+	case typeJoinNearby:
+		return server.joinNearby(sender, message.RoomID)
 	case typeAcceptGuest:
 		return server.acceptGuest(sender.member)
 	case typeRejectGuest:
@@ -151,11 +161,11 @@ func (server *Server) handle(sender *client, connection *websocket.Conn, message
 	}
 }
 
-func (server *Server) createRoom(host *client) error {
+func (server *Server) createRoom(host *client, deviceType string) error {
 	if !server.creates.Allow(host.ip) {
 		return errRateLimited
 	}
-	credentials, token, err := server.rooms.Create(host.member)
+	credentials, token, err := server.rooms.Create(host.member, host.network, deviceType)
 	if err != nil {
 		return err
 	}
@@ -186,7 +196,7 @@ func (server *Server) rejoinRoom(sender *client, connection *websocket.Conn, tok
 		Password: result.Credentials.Password,
 	})
 	if result.GuestWaiting {
-		server.send(result.Host, serverMessage{Type: typeJoinRequested})
+		server.send(result.Host, joinRequested(result.Guest))
 	}
 	return nil
 }
@@ -197,7 +207,7 @@ func (server *Server) takeOverRoom(sender *client, connection *websocket.Conn, t
 	server.mutex.Lock()
 	defer server.mutex.Unlock()
 
-	result, err := server.rooms.Rejoin(sender.member, token)
+	result, err := server.rooms.Rejoin(sender.member, sender.network, token)
 	if err != nil {
 		return room.RejoinResult{}, err
 	}
@@ -230,21 +240,58 @@ func (server *Server) joinRoom(guest *client, credentials room.Credentials) erro
 	if result.NewPassword != "" {
 		server.send(result.Host, serverMessage{Type: typePasswordChanged, Password: result.NewPassword})
 	}
+	if err != nil {
+		return server.refuseJoin(guest.member, err)
+	}
+	server.send(result.Host, joinRequested(result.Guest))
+	return nil
+}
+
+func (server *Server) joinNearby(sender *client, roomID string) error {
+	if !server.joins.Allow(sender.ip) {
+		return errRateLimited
+	}
+	result, err := server.rooms.JoinNearby(sender.member, roomID)
+	if err != nil {
+		return server.refuseJoin(sender.member, err)
+	}
+	if result.AcceptedGuest != 0 {
+		// The host starts the WebRTC connection, so the guest must be ready first.
+		server.send(result.AcceptedGuest, serverMessage{Type: typeJoinAccepted})
+		server.send(result.Host, serverMessage{Type: typeGuestAccepted})
+		return nil
+	}
+	server.send(result.Host, joinRequested(result.Guest))
+	return nil
+}
+
+// refuseJoin tells the guest why, or returns the error when it is not an expected refusal.
+func (server *Server) refuseJoin(guest room.MemberID, err error) error {
+	var reason string
 	switch {
 	case errors.Is(err, room.ErrWrongCredentials):
-		server.send(guest.member, joinRejected(reasonWrongCredentials))
-		return nil
+		reason = reasonWrongCredentials
 	case errors.Is(err, room.ErrBlocked):
-		server.send(guest.member, joinRejected(reasonBlocked))
-		return nil
+		reason = reasonBlocked
 	case errors.Is(err, room.ErrRoomFull):
-		server.send(guest.member, joinRejected(reasonRoomFull))
-		return nil
-	case err != nil:
+		reason = reasonRoomFull
+	case errors.Is(err, room.ErrDeviceGone):
+		reason = reasonDeviceGone
+	default:
 		return err
 	}
-	server.send(result.Host, serverMessage{Type: typeJoinRequested})
+	server.send(guest, joinRejected(reason))
 	return nil
+}
+
+// sendNearbyLists tells every listed device who else is on its network, where that changed.
+func (server *Server) sendNearbyLists() {
+	for _, list := range server.rooms.TakeNearbyLists() {
+		for _, recipient := range list.Devices {
+			// One slow client must not delay the others.
+			go server.send(recipient.Host, nearbyDevices(list, recipient.Host))
+		}
+	}
 }
 
 func (server *Server) acceptGuest(host room.MemberID) error {
@@ -286,6 +333,7 @@ func (server *Server) disconnect(sender *client, connection *websocket.Conn) {
 	if peer, hadPeer := server.removeConnection(sender, connection); hadPeer {
 		server.send(peer, serverMessage{Type: typePeerLeft})
 	}
+	server.sendNearbyLists()
 }
 
 func (server *Server) removeConnection(sender *client, connection *websocket.Conn) (peer room.MemberID, hadPeer bool) {
@@ -358,4 +406,22 @@ func (server *Server) sendError(member room.MemberID, err error) {
 
 func joinRejected(reason string) serverMessage {
 	return serverMessage{Type: typeJoinRejected, Reason: reason}
+}
+
+func joinRequested(guest room.Device) serverMessage {
+	message := serverMessage{Type: typeJoinRequested}
+	if guest.RoomID != "" {
+		message.Guest = &device{RoomID: guest.RoomID, DeviceType: guest.Type}
+	}
+	return message
+}
+
+func nearbyDevices(list room.NearbyList, recipient room.MemberID) serverMessage {
+	others := []device{}
+	for _, nearby := range list.Devices {
+		if nearby.Host != recipient {
+			others = append(others, device{RoomID: nearby.Device.RoomID, DeviceType: nearby.Device.Type})
+		}
+	}
+	return serverMessage{Type: typeNearbyDevices, Revision: list.Revision, Devices: others}
 }

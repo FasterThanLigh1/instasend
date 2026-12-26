@@ -8,17 +8,21 @@ import StatusAnnouncer from "./StatusAnnouncer.vue";
 import StatusPanel from "./StatusPanel.vue";
 import TransferPanel from "./TransferPanel.vue";
 import { readCodeHash, type RoomCode } from "./codeLink";
+import { detectDeviceType } from "./deviceType";
 import { chooseLanguage, language } from "./language";
 import { restoreFocus } from "./restoreFocus";
 import { savedRoom } from "./savedRoom";
 import { ScreenWakeLock } from "./screenWakeLock";
 import { Session } from "./session";
-import { describeProblem, texts, type CodeNotice, type Problem } from "./texts";
+import type { Device } from "./signaling";
+import { describeDevice, describeProblem, texts, type CodeNotice, type Problem } from "./texts";
 import { ReceivedFiles, type ReceivedFile } from "./transfer/receivedFiles";
 import type { IncomingFile } from "./transfer/receiver";
 import type { OutgoingFile } from "./transfer/sender";
 
 type Phase = "starting" | "ready" | "joinRequested" | "waitingForHost" | "connecting" | "connected" | "ended";
+
+const deviceType = detectDeviceType(navigator);
 
 const phase = ref<Phase>("starting");
 const roomId = ref("");
@@ -27,6 +31,10 @@ const typedRoomId = ref("");
 const typedPassword = ref("");
 const codeNotice = ref<CodeNotice | null>(null);
 const reconnecting = ref(false);
+const nearbyDevices = ref<Device[]>([]);
+/** The device this one last asked to join from the list, or null when a code was used. */
+const chosenDevice = ref<Device | null>(null);
+const askingGuest = ref<Device | null>(null);
 const joinError = ref<Problem | null>(null);
 const endReason = ref<Problem | null>(null);
 const canRetry = ref(false);
@@ -49,13 +57,24 @@ watch(phase, (current) => {
 watch(phase, () => restoreFocus("panels"));
 watch([() => incoming.value?.status, () => files.value.length], () => restoreFocus("receive-title"));
 
+/** Shows a problem next to what caused it: the list or the form. */
+const nearbyError = computed(() => {
+  if (!joinError.value || !chosenDevice.value) return "";
+  return describeProblem(joinError.value === "roomFull" ? "deviceBusy" : joinError.value);
+});
+const codeError = computed(() => (joinError.value && !chosenDevice.value ? describeProblem(joinError.value) : ""));
+
+const waitingText = computed(() =>
+  chosenDevice.value ? texts.value.waitingForDevice(describeDevice(chosenDevice.value)) : texts.value.waitingForHost,
+);
+
 const connectionStatus = computed(() => {
   if (reconnecting.value) return texts.value.reconnecting;
   switch (phase.value) {
     case "starting":
       return texts.value.gettingCode;
     case "waitingForHost":
-      return texts.value.waitingForHost;
+      return waitingText.value;
     case "connecting":
       return texts.value.connecting;
     case "connected":
@@ -72,7 +91,7 @@ function startSession() {
   reconnecting.value = false;
   outgoing.value = null;
   incoming.value = null;
-  session = new Session(receivedFiles, {
+  session = new Session(deviceType, receivedFiles, {
     onRoomReady(newRoomId, newPassword) {
       reconnecting.value = false;
       roomId.value = newRoomId;
@@ -89,7 +108,12 @@ function startSession() {
       phase.value = "starting";
     },
     onReconnecting: () => (reconnecting.value = true),
-    onJoinRequested: () => (phase.value = "joinRequested"),
+    onNearbyChange: (changed) => (nearbyDevices.value = changed),
+    onJoinRequested(guest) {
+      joinError.value = null;
+      askingGuest.value = guest;
+      phase.value = "joinRequested";
+    },
     onJoinRequestCancelled: () => (phase.value = "ready"),
     onJoinRejected(reason) {
       joinError.value = reason;
@@ -131,9 +155,17 @@ function getNewCode() {
 }
 
 function join(otherRoomId: string, otherPassword: string) {
+  chosenDevice.value = null;
   joinError.value = null;
   phase.value = "waitingForHost";
   session.join(otherRoomId, otherPassword);
+}
+
+function joinNearby(device: Device) {
+  chosenDevice.value = device;
+  joinError.value = null;
+  phase.value = "waitingForHost";
+  session.joinNearby(device.roomId);
 }
 
 function joinScannedRoom(code: RoomCode) {
@@ -227,22 +259,28 @@ onBeforeUnmount(() => {
         :room-id="roomId"
         :password="password"
         :notice="codeNotice ? texts.codeNotices[codeNotice] : ''"
+        :nearby-devices="nearbyDevices"
+        :nearby-error="nearbyError"
         :reconnecting="reconnecting"
-        :error="joinError ? describeProblem(joinError) : ''"
+        :error="codeError"
         :code-is-wrong="joinError === 'wrongCredentials'"
         @join="join"
+        @join-nearby="joinNearby"
         @new-code="getNewCode"
       />
 
       <StatusPanel v-else-if="phase === 'waitingForHost'">
         <LoaderCircle class="size-8 text-muted-foreground motion-safe:animate-spin" />
-        <p class="max-w-sm text-balance">{{ texts.waitingForHost }}</p>
+        <p class="max-w-sm text-balance">{{ waitingText }}</p>
+        <p class="text-muted-foreground">{{ texts.thisDevice(describeDevice({ roomId, deviceType })) }}</p>
         <Button variant="outline" @click="getNewCode">{{ texts.cancel }}</Button>
       </StatusPanel>
 
       <StatusPanel v-else-if="phase === 'joinRequested'" role="alert">
         <MonitorSmartphone class="size-8" />
-        <h2 class="text-lg font-semibold">{{ texts.deviceWantsToConnect }}</h2>
+        <h2 class="text-lg font-semibold">
+          {{ askingGuest ? texts.deviceWantsToConnect(describeDevice(askingGuest)) : texts.unknownDeviceWantsToConnect }}
+        </h2>
         <div class="flex flex-wrap justify-center gap-2">
           <Button :disabled="reconnecting" @click="session.acceptGuest()">{{ texts.acceptDevice }}</Button>
           <Button variant="outline" :disabled="reconnecting" @click="rejectGuest">{{ texts.declineDevice }}</Button>

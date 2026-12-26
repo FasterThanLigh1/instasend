@@ -1,7 +1,7 @@
 # device-pairing Specification
 
 ## Purpose
-Cho hai máy trong cùng Wi-Fi tìm thấy nhau bằng ID và password dùng một lần, rồi nối thẳng với nhau mà không cần tài khoản.
+Cho hai máy trong cùng Wi-Fi ghép với nhau bằng ID, password hoặc mã QR dùng một lần, và bắt máy được xin phải chấp nhận trước khi nối thẳng với nhau mà không cần tài khoản.
 ## Requirements
 ### Requirement: Cấp ID và password khi mở web
 Hệ thống SHALL cấp cho mỗi trang vừa mở một ID gồm 6 chữ số và một password ngẫu nhiên gồm 6 ký tự không dễ nhầm. ID SHALL không trùng với room đang mở.

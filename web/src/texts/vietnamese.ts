@@ -1,10 +1,11 @@
 import type { EndReason } from "../session";
+import type { DeviceType } from "../deviceType";
 import type { JoinRejectedReason, ServerErrorCode } from "../signaling";
 import type { ReceiveError } from "../transfer/receiver";
 import type { SendError } from "../transfer/sender";
 
 /** Why pairing failed or ended. */
-export type Problem = EndReason | JoinRejectedReason | ServerErrorCode;
+export type Problem = "deviceBusy" | EndReason | JoinRejectedReason | ServerErrorCode;
 
 export type CodeNotice = "passwordChanged" | "codeLost";
 
@@ -17,11 +18,26 @@ export const vietnamese = {
   scanWithCamera: "Quét bằng app Camera trên điện thoại kia.",
   getNewCode: "Lấy mã mới",
   reconnecting: "Đang kết nối lại…",
+  nearbyDevices: "Thiết bị ở gần",
+  noNearbyDevices: "Mở Instasend trên máy kia, cùng Wi-Fi, để thấy máy đó ở đây.",
+  connectTo: (device: string) => `Kết nối với ${device}`,
+  deviceTypes: {
+    iphone: "iPhone",
+    ipad: "iPad",
+    android: "Android",
+    mac: "Mac",
+    windows: "Windows",
+    linux: "Linux",
+    other: "Thiết bị",
+  } satisfies Record<DeviceType, string>,
   enterOtherCode: "Nhập mã của máy kia",
   connect: "Kết nối",
   cancel: "Hủy",
   waitingForHost: "Đang chờ máy kia chấp nhận. Người kia cần mở trang Instasend để chấp nhận.",
-  deviceWantsToConnect: "Một máy muốn kết nối",
+  waitingForDevice: (device: string) => `Đang chờ ${device} chấp nhận`,
+  thisDevice: (device: string) => `Máy này là ${device}`,
+  unknownDeviceWantsToConnect: "Một máy muốn kết nối",
+  deviceWantsToConnect: (device: string) => `${device} muốn kết nối`,
   acceptDevice: "Chấp nhận",
   declineDevice: "Từ chối",
   connecting: "Đang nối hai máy…",
@@ -67,6 +83,8 @@ export const vietnamese = {
     wrongCredentials: "ID hoặc password không đúng. Kiểm tra lại mã trên máy kia.",
     blocked: "Đã nhập sai quá nhiều lần. Nhờ người kia bấm Lấy mã mới, rồi nhập mã đó.",
     roomFull: "Máy kia đang kết nối với máy khác. Hãy lấy mã mới trên máy kia.",
+    deviceBusy: "Máy đó đang bận với máy khác. Hãy thử lại khi máy đó hiện lại trong danh sách.",
+    deviceGone: "Máy đó không còn ở đây. Kiểm tra máy đó còn mở Instasend và cùng Wi-Fi.",
     declined: "Máy kia đã từ chối kết nối.",
     invalidMessage: "Trang web gửi dữ liệu không hợp lệ. Hãy tải lại trang.",
     notAllowed: "Thao tác này không còn dùng được. Hãy lấy mã mới rồi thử lại.",
