@@ -26,6 +26,6 @@
 
 ## 4. Thử thật
 
-- [ ] 4.1 PO thử trên bản Render với iPhone và MacBook cùng Wi-Fi văn phòng: hai máy thấy nhau, chạm, chấp nhận, gửi file cả hai chiều
-- [ ] 4.2 PO thử hai người chạm vào nhau cùng lúc
-- [ ] 4.3 PO đóng trang trên một máy và thấy máy đó biến mất khỏi danh sách của máy kia
+- [x] 4.1 PO thử trên bản Render với iPhone và MacBook cùng Wi-Fi văn phòng: hai máy thấy nhau, chạm, chấp nhận, gửi file cả hai chiều
+- [x] 4.2 PO thử hai người chạm vào nhau cùng lúc
+- [x] 4.3 PO đóng trang trên một máy và thấy máy đó biến mất khỏi danh sách của máy kia
