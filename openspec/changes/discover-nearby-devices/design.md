@@ -56,7 +56,7 @@ Bước này dùng chung giới hạn 30 lần mỗi phút với nhập mã. Kh�
 Danh sách trống vẫn phải có trong JSON, nên `devices` dùng `omitzero` thay cho `omitempty`.
 
 **11. Giao diện.**
-- Danh sách nằm ở cột phải, phía trên form nhập mã. Mỗi máy là một nút `outline`, để nút Kết nối của form vẫn là hành động chính duy nhất.
+- Trên màn hình rộng, danh sách nằm ở cột phải, phía trên form nhập mã. Trên điện thoại, danh sách nằm đầu trang, trước mã QR, để thấy ngay mà không phải cuộn. Mỗi máy là một nút `outline`, để nút Kết nối của form vẫn là hành động chính duy nhất.
 - Lỗi khi chạm hiện ở danh sách, lỗi khi nhập mã vẫn ở form.
 - Khi `notAllowed` tới sau lúc chạm mà trang đang hiện yêu cầu của máy khác, trang bỏ qua lỗi, vì yêu cầu đó đã giải thích chuyện gì xảy ra.
 - Một hàm duy nhất định dạng ID thành "731 204", dùng cho mã của mình, danh sách, lời hỏi và màn hình chờ. Ô nhập đã bỏ khoảng trắng nên dán ID có dấu cách vẫn được.

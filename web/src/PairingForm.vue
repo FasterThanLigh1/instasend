@@ -41,8 +41,19 @@ function submit() {
 </script>
 
 <template>
-  <Card class="grid gap-0 md:min-h-116 divide-y py-0 text-base md:grid-cols-2 md:divide-x md:divide-y-0">
-    <section class="grid content-start justify-items-center gap-5 p-6" aria-labelledby="own-code-title">
+  <Card class="grid gap-0 md:min-h-116 divide-y py-0 text-base md:grid-cols-2 md:grid-rows-[auto_1fr]">
+    <NearbyDevices
+      class="md:col-start-2"
+      :devices="nearbyDevices"
+      :reconnecting="reconnecting"
+      :error="nearbyError"
+      @choose="(device) => emit('joinNearby', device)"
+    />
+
+    <section
+      class="grid content-start justify-items-center gap-5 p-6 md:col-start-1 md:row-span-2 md:row-start-1 md:border-r md:border-b-0"
+      aria-labelledby="own-code-title"
+    >
       <h2 id="own-code-title" class="justify-self-start text-lg font-semibold">{{ texts.ownCode }}</h2>
       <div class="grid justify-items-center gap-2">
         <QrCode :text="codeLink" :label="texts.ownQrCode" />
@@ -68,49 +79,41 @@ function submit() {
       </Button>
     </section>
 
-    <div class="grid content-start divide-y">
-      <NearbyDevices
-        :devices="nearbyDevices"
-        :reconnecting="reconnecting"
-        :error="nearbyError"
-        @choose="(device) => emit('joinNearby', device)"
-      />
-      <section class="p-6" aria-labelledby="join-title">
-        <h2 id="join-title" class="mb-5 text-lg font-semibold">{{ texts.enterOtherCode }}</h2>
-        <form class="grid gap-5" @submit.prevent="submit">
-          <div class="grid gap-2">
-            <Label for="other-id" class="text-base">{{ texts.id }}</Label>
-            <Input
-              id="other-id"
-              v-model="typedRoomId"
-              inputmode="numeric"
-              autocomplete="off"
-              required
-              :aria-invalid="codeIsWrong"
-              :aria-describedby="error ? 'join-error' : undefined"
-            />
-          </div>
-          <div class="grid gap-2">
-            <Label for="other-password" class="text-base">{{ texts.password }}</Label>
-            <Input
-              id="other-password"
-              v-model="typedPassword"
-              autocomplete="off"
-              autocapitalize="characters"
-              autocorrect="off"
-              spellcheck="false"
-              required
-              :aria-invalid="codeIsWrong"
-              :aria-describedby="error ? 'join-error' : undefined"
-            />
-          </div>
-          <Alert v-if="error" id="join-error" ref="error-message" variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{{ error }}</AlertDescription>
-          </Alert>
-          <Button type="submit" :disabled="reconnecting">{{ texts.connect }}</Button>
-        </form>
-      </section>
-    </div>
+    <section class="p-6 md:col-start-2" aria-labelledby="join-title">
+      <h2 id="join-title" class="mb-5 text-lg font-semibold">{{ texts.enterOtherCode }}</h2>
+      <form class="grid gap-5" @submit.prevent="submit">
+        <div class="grid gap-2">
+          <Label for="other-id" class="text-base">{{ texts.id }}</Label>
+          <Input
+            id="other-id"
+            v-model="typedRoomId"
+            inputmode="numeric"
+            autocomplete="off"
+            required
+            :aria-invalid="codeIsWrong"
+            :aria-describedby="error ? 'join-error' : undefined"
+          />
+        </div>
+        <div class="grid gap-2">
+          <Label for="other-password" class="text-base">{{ texts.password }}</Label>
+          <Input
+            id="other-password"
+            v-model="typedPassword"
+            autocomplete="off"
+            autocapitalize="characters"
+            autocorrect="off"
+            spellcheck="false"
+            required
+            :aria-invalid="codeIsWrong"
+            :aria-describedby="error ? 'join-error' : undefined"
+          />
+        </div>
+        <Alert v-if="error" id="join-error" ref="error-message" variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
+        <Button type="submit" :disabled="reconnecting">{{ texts.connect }}</Button>
+      </form>
+    </section>
   </Card>
 </template>
